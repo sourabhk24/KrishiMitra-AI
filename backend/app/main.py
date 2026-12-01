@@ -8,7 +8,10 @@ tables, so the database must be migrated before the app starts.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.exc import DBAPIError
 
 from . import crud
@@ -16,12 +19,16 @@ from .config import settings
 from .db import connect
 from .routers import farmers, farms, meta, records, risk
 
+STATIC = Path(__file__).parent / "static"
+
 API_DESCRIPTION = """
 Core API for KrishiMitra AI (P2): farmers, farms, weekly observations,
 harvest reports, pruning events and sensor-free disease risk.
 
 Field names equal the Google Forms `field` names and the columns in
 `db/schema.sql`. `mobile_number` is the canonical farmer key.
+
+👉 For quick manual testing use the step-by-step page at [/tester](/tester).
 """
 
 
@@ -38,4 +45,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
     for r in records.build(db):
         app.include_router(r)
     app.include_router(risk.build(db))
+
+    @app.get("/tester", include_in_schema=False)
+    def tester():
+        """Simple step-by-step page for manually testing the API."""
+        return FileResponse(STATIC / "tester.html")
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return RedirectResponse("/tester")
+
     return app

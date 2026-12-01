@@ -22,6 +22,34 @@ def test_reference_lists_use_form_values(client):
     assert "द्राक्षे (Grapes)" in client.get("/reference/crops").json()
 
 
+def test_tester_page_and_root_redirect(client):
+    r = client.get("/tester")
+    assert r.status_code == 200 and "KrishiMitra API tester" in r.text
+    assert client.get("/", follow_redirects=False).headers["location"] == "/tester"
+
+
+def test_swagger_examples_are_valid(app):
+    """Every pre-filled /docs example must pass validation, or 'Try it out' fails out of the box."""
+    from app import examples
+    from app.schemas import build_models
+    spec = app.openapi()
+    for table, body in examples.CREATE.items():
+        create, update, _ = build_models(app.state.db.tables[table], "X")
+        create.model_validate(body)
+        update.model_validate(examples.UPDATE[table])
+    post = spec["paths"]["/farmers"]["post"]["requestBody"]["content"]["application/json"]
+    assert post["examples"]["minimal"]["value"]["district"] == "Nashik"
+
+
+def test_swagger_example_flow_works_end_to_end(client):
+    """The examples chain together: farmer → farm → observation/harvest/pruning."""
+    from app import examples
+    for path, table in (("/farmers", "farmers"), ("/farms", "farms"), ("/observations", "weekly_observations"),
+                        ("/harvests", "harvest_reports"), ("/prunings", "prunings")):
+        r = client.post(path, json=examples.CREATE[table])
+        assert r.status_code == 201, (path, r.text)
+
+
 def test_migrations_are_idempotent(test_db_url):
     assert migrate(test_db_url, log=lambda *_: None) == []
 

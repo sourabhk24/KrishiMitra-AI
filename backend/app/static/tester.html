@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KrishiMitra API — Tester</title>
+<style>
+  :root { --bg:#f5f6f3; --card:#fff; --text:#1d2a1f; --muted:#667369; --line:#dde3da; --accent:#2f7d32;
+          --ok:#1f6b24; --okbg:#e3f3e4; --err:#a3241a; --errbg:#fde0dc; --med:#8a5a00; --medbg:#fff1cc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121612; --card:#1b211c; --text:#e6ece6; --muted:#98a39a; --line:#2c352d; --accent:#5fb764;
+            --ok:#9be0a0; --okbg:#1d3a20; --err:#ffaaa0; --errbg:#45201c; --med:#f4cf73; --medbg:#3d3112; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, "Noto Sans", "Noto Sans Devanagari", sans-serif; }
+  header { padding:1rem 1.5rem .3rem; display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:.5rem; }
+  h1 { margin:0; font-size:1.3rem; } h2 { margin:0 0 .6rem; font-size:1.05rem; }
+  .muted { color:var(--muted); } .small { font-size:.82rem; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:1rem; padding:1rem 1.5rem 3rem; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem; margin-bottom:1rem; }
+  .step { display:inline-flex; width:1.6rem; height:1.6rem; border-radius:50%; background:var(--accent); color:var(--card);
+          align-items:center; justify-content:center; font-weight:700; font-size:.85rem; margin-right:.4rem; }
+  .row { display:flex; flex-wrap:wrap; gap:.6rem; align-items:flex-end; }
+  label { display:flex; flex-direction:column; gap:.2rem; font-size:.8rem; color:var(--muted); }
+  input, select, button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:7px; padding:.4rem .55rem; }
+  input[type=text], input:not([type]) { width:11rem; }
+  button { cursor:pointer; } button.go { background:var(--accent); color:var(--card); border-color:var(--accent); font-weight:600; }
+  .result { margin-top:.6rem; font-size:.88rem; min-height:1.2rem; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  table { border-collapse:collapse; width:100%; font-size:.85rem; }
+  th, td { text-align:left; padding:.35rem .45rem; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; font-size:.78rem; }
+  .scroll { overflow-x:auto; }
+  .lvl { padding:.15rem .5rem; border-radius:5px; font-weight:650; font-size:.78rem; }
+  .lvl.low { background:var(--okbg); color:var(--ok); } .lvl.medium { background:var(--medbg); color:var(--med); }
+  .lvl.high { background:var(--errbg); color:var(--err); }
+  #log { font:12px/1.4 ui-monospace, monospace; max-height:75vh; overflow:auto; }
+  .entry { border-bottom:1px solid var(--line); padding:.5rem 0; }
+  .entry pre { margin:.3rem 0 0; white-space:pre-wrap; word-break:break-word; background:var(--bg); padding:.4rem; border-radius:6px; }
+  .badge { font-weight:700; padding:0 .35rem; border-radius:4px; }
+  .badge.s2 { background:var(--okbg); color:var(--ok); } .badge.s4, .badge.s5 { background:var(--errbg); color:var(--err); }
+  .sticky { position:sticky; top:1rem; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🌾 KrishiMitra API tester</h1>
+    <div class="muted small">Follow steps 1 → 5. IDs flow into the next step automatically. Every call appears in the log on the right.</div></div>
+  <div class="small"><span id="health" class="muted">checking…</span> · <a href="/docs">Swagger /docs</a></div>
+</header>
+
+<main>
+<div>
+  <!-- 1 FARMER -->
+  <section class="card">
+    <h2><span class="step">1</span>Farmer / शेतकरी</h2>
+    <div class="row">
+      <label>Name *<input id="f-name" value="Ramesh Patil"></label>
+      <label>Mobile * (10 digits, 6–9 first)<input id="f-mobile" maxlength="10"></label>
+      <label>District<select id="f-district"></select></label>
+      <label>Village<input id="f-village" value="Niphad"></label>
+      <label>Consent<select id="f-consent"><option value="true">Yes / होय</option><option value="false">No / नाही</option></select></label>
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <button class="go" onclick="createFarmer()">Create farmer</button>
+      <button onclick="findByMobile()">Find by mobile</button>
+    </div>
+    <div id="r-farmer" class="result"></div>
+  </section>
+
+  <!-- 2 FARM -->
+  <section class="card">
+    <h2><span class="step">2</span>Farm / शेत</h2>
+    <div class="row">
+      <label>Farmer ID *<input id="farm-farmer" placeholder="KMF00001"></label>
+      <label>Farm name<input id="farm-name" value="Plot A"></label>
+      <label>Area (acres)<input id="farm-area" type="number" step="0.1" value="2.5" style="width:6rem"></label>
+      <label>Latitude<input id="farm-lat" type="number" step="0.0001" value="20.08" style="width:7rem"></label>
+      <label>Longitude<input id="farm-lon" type="number" step="0.0001" value="74.11" style="width:7rem"></label>
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <button class="go" onclick="createFarm()">Create farm</button>
+      <span class="muted small">Leave lat/long empty to fall back to the farmer's district.</span>
+    </div>
+    <div id="r-farm" class="result"></div>
+  </section>
+
+  <!-- 3 PRUNING -->
+  <section class="card">
+    <h2><span class="step">3</span>Pruning / छाटणी</h2>
+    <div class="row">
+      <label>Farm ID *<input id="pr-farm" placeholder="KMP00001"></label>
+      <label>Date *<input id="pr-date" type="date"></label>
+      <label>Type *<select id="pr-type"><option value="forward">Forward (fruit) — Sep/Oct</option><option value="back">Back (foundation) — Apr</option></select></label>
+      <button class="go" onclick="addPruning()">Add pruning</button>
+    </div>
+    <div id="r-pruning" class="result"></div>
+  </section>
+
+  <!-- 4 OBSERVATION -->
+  <section class="card">
+    <h2><span class="step">4</span>Weekly observation <span class="muted small">(optional)</span></h2>
+    <div class="row">
+      <label>Date<input id="ob-date" type="date"></label>
+      <label>Crop stage<select id="ob-stage">
+        <option>Vegetative</option><option>Flowering</option><option selected>Fruit Formation</option><option>Ripening</option><option>Harvest Ready</option></select></label>
+      <label>Disease found?<select id="ob-found"><option value="false">No</option><option value="true">Yes</option></select></label>
+      <label>Disease name<input id="ob-disease" placeholder="Powdery mildew"></label>
+      <label>Severity<select id="ob-sev"><option value="">—</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
+    </div>
+    <div class="row" style="margin-top:.6rem"><button class="go" onclick="addObservation()">Add observation</button>
+      <span class="muted small">Uses the farmer + farm IDs from steps 1–2.</span></div>
+    <div id="r-obs" class="result"></div>
+  </section>
+
+  <!-- 5 RISK -->
+  <section class="card">
+    <h2><span class="step">5</span>Disease risk / रोग धोका</h2>
+    <div class="row">
+      <label>Farm ID *<input id="risk-farm" placeholder="KMP00001"></label>
+      <label>Days<input id="risk-days" type="number" min="1" max="16" value="7" style="width:5rem"></label>
+      <button class="go" onclick="checkRisk()">Check risk</button>
+    </div>
+    <div id="r-risk" class="result"></div>
+  </section>
+
+  <!-- BROWSE -->
+  <section class="card">
+    <h2>Browse data</h2>
+    <div class="row">
+      <button onclick="browse('/farmers', ['farmer_id','farmer_name','mobile_number','district','village'])">Farmers</button>
+      <button onclick="browse('/farms', ['farm_id','farmer_id','farm_name','farm_area','latitude','longitude'])">Farms</button>
+      <button onclick="browse('/prunings', ['pruning_id','farm_id','pruning_date','pruning_type'])">Prunings</button>
+      <button onclick="browse('/observations', ['obs_id','farm_id','observation_date','crop_stage','disease_found','disease_name','disease_severity'])">Observations</button>
+    </div>
+    <div id="r-browse" class="result scroll"></div>
+  </section>
+</div>
+
+<div><section class="card sticky">
+  <div class="row" style="justify-content:space-between"><h2>Request log</h2><button onclick="document.getElementById('log').innerHTML=''">Clear</button></div>
+  <div id="log"><p class="muted small">API calls will appear here.</p></div>
+</section></div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+// ---- API call + log
+async function call(method, path, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  let res, data;
+  try {
+    res = await fetch(path, opts);
+    data = res.status === 204 ? null : await res.json().catch(() => null);
+  } catch (e) { logEntry(method, path, body, 0, { error: e.message }); throw new Error("server not reachable"); }
+  logEntry(method, path, body, res.status, data);
+  if (!res.ok) throw new Error(explain(data, res.status));
+  return data;
+}
+function explain(data, status) {
+  if (!data) return `HTTP ${status}`;
+  if (Array.isArray(data.detail)) return data.detail.map((d) => `${d.loc.slice(1).join(".") || "body"}: ${d.msg}`).join(" · ");
+  return [data.detail, data.db_message].filter(Boolean).join(" — ") || `HTTP ${status}`;
+}
+function logEntry(method, path, body, status, data) {
+  const log = $("log");
+  if (log.querySelector("p.muted")) log.innerHTML = "";
+  const div = document.createElement("div");
+  div.className = "entry";
+  const s = String(status)[0];
+  div.innerHTML = `<b>${method}</b> ${esc(path)} <span class="badge s${s}">${status || "ERR"}</span>
+    ${body !== undefined ? `<pre>→ ${esc(JSON.stringify(body, null, 2))}</pre>` : ""}
+    <pre>← ${esc(JSON.stringify(data, null, 2)?.slice(0, 4000))}</pre>`;
+  log.prepend(div);
+}
+function show(id, ok, html) { $(id).className = "result " + (ok ? "ok" : "err"); $(id).innerHTML = html; }
+function val(id) { const v = $(id).value.trim(); return v === "" ? undefined : v; }
+function num(id) { const v = val(id); return v === undefined ? undefined : Number(v); }
+function clean(o) { return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)); }
+
+// ---- steps
+async function createFarmer() {
+  try {
+    const f = await call("POST", "/farmers", clean({ farmer_name: val("f-name"), mobile_number: val("f-mobile"),
+      district: val("f-district"), village: val("f-village"), consent: $("f-consent").value === "true" }));
+    $("farm-farmer").value = f.farmer_id;
+    show("r-farmer", true, `✔ Created <b>${esc(f.farmer_id)}</b> — ${esc(f.farmer_name)}`);
+  } catch (e) { show("r-farmer", false, "✘ " + esc(e.message)); }
+}
+async function findByMobile() {
+  try {
+    const f = await call("GET", `/farmers/by-mobile/${encodeURIComponent(val("f-mobile") || "")}`);
+    $("farm-farmer").value = f.farmer_id;
+    show("r-farmer", true, `✔ Found <b>${esc(f.farmer_id)}</b> — ${esc(f.farmer_name)}, ${esc(f.district || "")}`);
+  } catch (e) { show("r-farmer", false, "✘ " + esc(e.message)); }
+}
+async function createFarm() {
+  try {
+    const p = await call("POST", "/farms", clean({ farmer_id: val("farm-farmer"), farm_name: val("farm-name"),
+      farm_area: num("farm-area"), latitude: num("farm-lat"), longitude: num("farm-lon"), main_crop: "द्राक्षे (Grapes)" }));
+    $("pr-farm").value = p.farm_id; $("risk-farm").value = p.farm_id;
+    show("r-farm", true, `✔ Created <b>${esc(p.farm_id)}</b> for ${esc(p.farmer_id)}`);
+  } catch (e) { show("r-farm", false, "✘ " + esc(e.message)); }
+}
+async function addPruning() {
+  try {
+    const p = await call("POST", "/prunings", { farm_id: val("pr-farm"), pruning_date: val("pr-date"), pruning_type: $("pr-type").value });
+    $("risk-farm").value = p.farm_id;
+    show("r-pruning", true, `✔ Pruning #${p.pruning_id} on ${esc(p.pruning_date)} (${esc(p.pruning_type)})`);
+  } catch (e) { show("r-pruning", false, "✘ " + esc(e.message)); }
+}
+async function addObservation() {
+  try {
+    const found = $("ob-found").value === "true";
+    const o = await call("POST", "/observations", clean({ farmer_id: val("farm-farmer"), farm_id: val("pr-farm") || val("risk-farm"),
+      observation_date: val("ob-date"), crop_stage: $("ob-stage").value, disease_found: found,
+      disease_name: found ? val("ob-disease") : undefined, disease_severity: found ? val("ob-sev") : undefined, weekly_consent: true }));
+    show("r-obs", true, `✔ Observation #${o.obs_id} saved for ${esc(o.farm_id)}`);
+  } catch (e) { show("r-obs", false, "✘ " + esc(e.message)); }
+}
+async function checkRisk() {
+  $("r-risk").className = "result muted"; $("r-risk").textContent = "Fetching live weather…";
+  try {
+    const r = await call("GET", `/farms/${encodeURIComponent(val("risk-farm") || "")}/risk?days=${num("risk-days") || 7}`);
+    const d0 = r.days[0] || {};
+    const names = (d0.risks || []).map((x) => x.name_en);
+    const rows = r.days.map((d) => `<tr><td>${esc(d.day)}${d.is_forecast ? " <span class='muted'>fc</span>" : ""}</td>
+      <td class="muted">${Math.round(d.weather.tmin)}–${Math.round(d.weather.tmax)}°C · ${Math.round(d.weather.rh_mean)}% · ${d.weather.rain_mm}mm</td>
+      ${d.risks.map((x) => `<td title="${esc(x.reasons.join("\n"))}"><span class="lvl ${x.level}">${x.level}</span></td>`).join("")}</tr>`).join("");
+    $("r-risk").className = "result";
+    $("r-risk").innerHTML = `
+      <p class="small">📍 ${esc(r.location_source)} (${r.lat}, ${r.lon}) ·
+        ${r.pruning ? `pruned ${esc(r.pruning.pruning_date)} · GDD <b>${d0.gdd_cumulative}</b> · stage <b>${esc(d0.stage)}</b>` : "no pruning recorded"}</p>
+      <div class="scroll"><table><thead><tr><th>Day</th><th>Weather</th>${names.map((n) => `<th>${esc(n)}</th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      <p class="muted small">Hover a level to see why. ${esc(r.note)}</p>`;
+  } catch (e) { show("r-risk", false, "✘ " + esc(e.message)); }
+}
+async function browse(path, cols) {
+  try {
+    const rows = await call("GET", `${path}?limit=100`);
+    $("r-browse").className = "result scroll";
+    $("r-browse").innerHTML = rows.length
+      ? `<table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${
+          rows.map((r) => `<tr>${cols.map((c) => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+      : `<p class="muted">No rows yet.</p>`;
+  } catch (e) { show("r-browse", false, "✘ " + esc(e.message)); }
+}
+
+// ---- boot
+(async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  $("ob-date").value = today; $("pr-date").value = "2026-10-05"; $("pr-date").max = today;
+  $("f-mobile").value = "9" + String(Math.floor(Math.random() * 1e9)).padStart(9, "0");
+  try {
+    const h = await (await fetch("/health")).json();
+    $("health").innerHTML = `<span class="ok">● API ok</span> · schema ${esc(h.schema_version)}`;
+    const ds = await (await fetch("/reference/districts")).json();
+    $("f-district").innerHTML = ds.map((d) => `<option ${d === "Nashik" ? "selected" : ""}>${esc(d)}</option>`).join("");
+  } catch { $("health").innerHTML = `<span class="err">● API not reachable</span>`; }
+})();
+</script>
+</body>
+</html>
