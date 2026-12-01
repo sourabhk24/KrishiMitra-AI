@@ -13,9 +13,10 @@
  * form on every run — so duplicates from re-runs are closed too).
  *
  * Usage (Apps Script editor):
- *   1. listKrishiMitraForms()   — dry run, logs what would be closed
- *   2. closeKrishiMitraForms()  — actually closes them
- *   reopenKrishiMitraForms()    — undo, if needed
+ *   listKrishiMitraForms()    — status + SHARE links of every form (changes nothing)
+ *   closeKrishiMitraForms()   — stop accepting responses
+ *   reopenKrishiMitraForms()  — start accepting responses again
+ *   (see ShareForms.js for the ready-to-send farmer message)
  * ============================================================
  */
 
@@ -66,14 +67,68 @@ function logFormStatus_(form) {
 }
 
 
-/** Dry run — logs the forms that closeKrishiMitraForms() would close. */
+/**
+ * Short link for respondents (https://forms.gle/...). Falls back to the
+ * long /viewform link if shortening fails.
+ */
+function getShareLink_(form) {
+
+  const published = form.getPublishedUrl();
+
+  try {
+    return form.shortenFormUrl(published);
+  } catch (e) {
+    return published;
+  }
+
+}
+
+
+function getCreatedDate_(form) {
+
+  return DriveApp.getFileById(form.getId()).getDateCreated();
+
+}
+
+
+/**
+ * Lists every KrishiMitra form with its SHARE link (for farmers) and EDIT
+ * link (for you only). Copies with the same title (from re-running a
+ * create* function) are grouped; the newest copy is marked as the one to share.
+ */
 function listKrishiMitraForms() {
 
   const forms = findKrishiMitraForms();
 
-  Logger.log("Found %s KrishiMitra form(s):", forms.length);
+  Logger.log("Found %s KrishiMitra form(s).", forms.length);
 
-  forms.forEach(logFormStatus_);
+  const byTitle = {};
+  forms.forEach(function (form) {
+    (byTitle[form.getTitle()] = byTitle[form.getTitle()] || []).push(form);
+  });
+
+  Object.keys(byTitle).sort().forEach(function (title) {
+
+    const copies = byTitle[title].sort(function (a, b) {
+      return getCreatedDate_(b) - getCreatedDate_(a);
+    });
+
+    Logger.log("");
+    Logger.log("==== %s ====", title);
+    if (copies.length > 1) {
+      Logger.log("⚠ %s copies exist. Share ONLY the newest one.", copies.length);
+    }
+
+    copies.forEach(function (form, i) {
+      Logger.log("%s", i === 0 ? "[NEWEST: share this one]" : "[older copy: do not share]");
+      Logger.log("   accepting responses : %s", form.isAcceptingResponses() ? "YES" : "NO (run reopenKrishiMitraForms)");
+      Logger.log("   responses so far    : %s", form.getResponses().length);
+      Logger.log("   created             : %s", getCreatedDate_(form));
+      Logger.log("   SHARE link (farmers): %s", getShareLink_(form));
+      Logger.log("   edit link (you only): %s", form.getEditUrl());
+    });
+
+  });
 
 }
 
