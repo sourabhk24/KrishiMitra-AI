@@ -1,0 +1,8 @@
+# clasp push uploads ONLY the Apps Script project:
+#   appsscript.json + google_forms/**
+# Everything else in this repo (backend, risk_engine, .venv, ...) must never
+# reach the Apps Script project. All files there share one global scope, so a
+# stray .js file can break every function.
+**/**
+!appsscript.json
+!google_forms/**
