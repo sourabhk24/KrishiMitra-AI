@@ -122,3 +122,15 @@ def fetch_daily_weather(lat: float, lon: float, start: date,
             if dw.day >= start:
                 by_day[dw.day] = dw
     return [by_day[d] for d in sorted(by_day)]
+
+
+def fetch_archive_weather(lat: float, lon: float, start: date, end: date) -> list[DayWeather]:
+    """Daily features for a past period from the archive (reanalysis) API.
+
+    Data ends about ARCHIVE_LAG_DAYS before today. Used to replay a past
+    season through the engine.
+    """
+    payload = _get_json(ARCHIVE_URL, {"latitude": lat, "longitude": lon, "hourly": HOURLY_VARS,
+                                      "timezone": TIMEZONE, "start_date": start.isoformat(),
+                                      "end_date": end.isoformat()})
+    return [dw for dw in aggregate_hourly(*_hourly(payload)) if start <= dw.day <= end]

@@ -99,12 +99,12 @@ def _first_day_at(report, disease: str, level: str):
 
 
 def _assess_farm(conn, tables: dict[str, Table], farm: dict, today: date, days: int,
-                 weather_cache: dict, summary: RunSummary) -> None:
+                 weather_cache: dict, summary: RunSummary, fetch=None) -> None:
     ra, alerts, farmers = tables["risk_assessments"], tables["alerts"], tables["farmers"]
 
     ctx = farm_context(conn, tables, farm, today)
     report = forecast(ctx.lat, ctx.lon, ctx.pruning["pruning_date"] if ctx.pruning else None,
-                      None, days, today, weather_cache)
+                      None, days, today, weather_cache, fetch)
 
     rows = [{
         "farm_id": farm["farm_id"], "assessed_for": day.day, "disease": r.disease,
@@ -167,7 +167,8 @@ def deliver_pending(engine: Engine, tables: dict[str, Table], sender, summary: R
 
 
 def run_daily(engine: Engine, tables: dict[str, Table], *, today: date | None = None,
-              days: int = 7, sender=None) -> RunSummary:
+              days: int = 7, sender=None, fetch=None) -> RunSummary:
+    """fetch: weather source (default live Open-Meteo); app.demo passes archive data to replay a season."""
     today = today or date.today()
     sender = sender or LogSender()
     summary = RunSummary(run_date=today)
@@ -180,7 +181,7 @@ def run_daily(engine: Engine, tables: dict[str, Table], *, today: date | None = 
     for farm in farms:
         try:
             with engine.begin() as conn:  # one transaction per farm: a bad farm can't spoil the run
-                _assess_farm(conn, tables, farm, today, days, weather_cache, summary)
+                _assess_farm(conn, tables, farm, today, days, weather_cache, summary, fetch)
             summary.farms_assessed += 1
         except (RiskInputError, WeatherUnavailable) as e:
             summary.farms_skipped.append({"farm_id": farm["farm_id"], "reason": str(e)})

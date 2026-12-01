@@ -148,6 +148,33 @@ linked Sheet. Upload the **whole** export every time. The same import is
   otherwise (a day above 12). Pass `--date-order mdy` to override.
   Timestamps without a time zone are taken as IST.
 
+## Demo data (until real responses arrive)
+
+```bash
+../.venv/bin/python -m app.demo create     # made-up farmers + weekly responses → krishimitra_demo
+../.venv/bin/python -m app.demo replay     # this season's real weather through the alert job
+DATABASE_URL=postgresql+psycopg://krishimitra:krishimitra@127.0.0.1:5433/krishimitra_demo \
+  ../.venv/bin/uvicorn app.main:create_app --factory --reload     # browse it in /tester
+../.venv/bin/python -m app.demo drop       # delete it
+```
+
+- **Separate database.** Everything goes into `krishimitra_demo` in the
+  same container. The real `krishimitra` database is only read, to copy
+  your users so the same login works.
+- **`create`** writes Google-Forms-shaped CSVs to `backend/.demo/`
+  (git-ignored) and imports them with `app.ingest`: 24 farmers in
+  Nashik/Sangli/Pune, weekly responses since 1 Oct, back + forward
+  prunings. It plants the usual mistakes (a second registration, an
+  unregistered mobile, a mobile typed into the Farmer ID box). The same
+  seed always gives the same data.
+- **Fake numbers:** demo farmers use `99999 00001`, `99999 00002`, …
+- **`replay`** runs the daily alert job for every day from the first
+  forward pruning up to the latest archived weather. It uses the
+  Open-Meteo archive (one call per ~10 km cell), and the "forecast" days
+  are the weather that actually happened. Alerts are stored with channel
+  `replay` and never sent. Each replay clears the previous results, then
+  prints alerts per disease × month and district.
+
 ## Daily alerts
 
 ```bash
