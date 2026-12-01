@@ -27,12 +27,11 @@ const FORM_TEXT = {
 आपली माहिती संशोधनासाठी वापरली जाईल आणि गोपनीय ठेवली जाईल.
 माहितीचा वापर कसा होईल ते फॉर्मच्या शेवटी संमतीच्या प्रश्नात दिले आहे.
 📱 पुढील सर्व फॉर्ममध्ये हाच मोबाईल नंबर वापरा.
-📷 फोटोचे प्रश्न ऐच्छिक आहेत.
 
 Hello! This is a survey for grape farmers. Please fill this form once.
 Your answers will be used for research and kept confidential.
 The consent question at the end explains how the data is used.
-Use this same mobile number in all later forms. Photo questions are optional.`
+Use this same mobile number in all later forms.`
   },
 
   weekly: {
@@ -41,10 +40,10 @@ Use this same mobile number in all later forms. Photo questions are optional.`
     description:
 `हा फॉर्म दर आठवड्याला भरा.
 📱 नोंदणीच्या वेळी दिलेलाच मोबाईल नंबर वापरा.
-आपली माहिती गोपनीय ठेवली जाईल. 📷 फोटोचे प्रश्न ऐच्छिक आहेत.
+आपली माहिती गोपनीय ठेवली जाईल. 📷 फोटो ऐच्छिक आहे.
 
 Please fill this form once every week, using the same mobile number as your registration.
-Your answers are kept confidential. Photo questions are optional.`
+Your answers are kept confidential. The photo is optional.`
   },
 
   harvest: {

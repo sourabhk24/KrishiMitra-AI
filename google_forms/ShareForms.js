@@ -100,14 +100,13 @@ ${L.registration.link}
 ${L.weekly.link}
 
 📱 दोन्ही फॉर्ममध्ये एकच मोबाईल नंबर टाका.
-📷 फोटोचे प्रश्न ऐच्छिक आहेत.
 
 धन्यवाद!
 
 ---
 Hello 🙏 This is a survey for grape farmers. Your information will be kept confidential.
 1) Registration: fill once.  2) Weekly vineyard observation: fill every week after registering.
-Please use the same mobile number in both forms. Photo questions are optional.`);
+Please use the same mobile number in both forms.`);
 
 }
 
