@@ -18,13 +18,14 @@ from . import auth, crud
 from .auth import authorize
 from .config import settings
 from .db import connect
-from .routers import alerts, farmers, farms, meta, records, risk
+from .routers import alerts, farmers, farms, ingest, meta, records, risk
 
 STATIC = Path(__file__).parent / "static"
 
 API_DESCRIPTION = """
 Core API for KrishiMitra AI (P2): farmers, farms, weekly observations,
-harvest reports, pruning events and sensor-free disease risk.
+harvest reports, pruning events, sensor-free disease risk and the
+Google Forms responses import.
 
 Field names equal the Google Forms `field` names and the columns in
 `db/schema.sql`. `mobile_number` is the canonical farmer key.
@@ -51,7 +52,8 @@ def create_app(database_url: str | None = None, jwt_secret: str | None = None) -
     app.add_exception_handler(DBAPIError, crud.db_error_handler)
 
     # Open: /health, /auth/token, /tester, /docs. Everything else needs a login;
-    # viewers are read-only (auth.authorize), user admin + alert runs are admin-only.
+    # viewers are read-only (auth.authorize), user admin, alert runs and
+    # Forms imports are admin-only.
     protected = [Depends(authorize)]
     app.include_router(meta.build(db))
     app.include_router(auth.build(db))
@@ -61,6 +63,7 @@ def create_app(database_url: str | None = None, jwt_secret: str | None = None) -
         app.include_router(r, dependencies=protected)
     app.include_router(risk.build(db), dependencies=protected)
     app.include_router(alerts.build(db), dependencies=protected)
+    app.include_router(ingest.build(db), dependencies=protected)
 
     @app.get("/tester", include_in_schema=False)
     def tester():
