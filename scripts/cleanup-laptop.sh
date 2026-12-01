@@ -69,13 +69,23 @@ if [[ -f "$HOME/.clasprc.json" ]]; then
   step "Log clasp out of your Google account (removes ~/.clasprc.json)" rm -f "$HOME/.clasprc.json"
 fi
 
-# ---- 5. GitHub credentials (only listed — remove manually if they were added for this project)
+# ---- 5. GitHub CLI (installed for this project with `sudo snap install gh --classic`)
+if command -v gh >/dev/null 2>&1; then
+  step "Log the GitHub CLI out (deletes its saved token)" gh auth logout --hostname github.com
+  step "Remove the GitHub CLI config (~/.config/gh)" rm -rf "$HOME/.config/gh"
+  if snap list gh >/dev/null 2>&1; then
+    step "Uninstall the GitHub CLI snap (asks for your sudo password)" sudo snap remove gh
+  else
+    step "Uninstall the GitHub CLI (asks for your sudo password)" sudo apt remove -y gh
+  fi
+fi
+
+# ---- 6. Other GitHub credentials (only listed — remove manually if they were added for this project)
 bold "GitHub credentials (check manually)"
 [[ -f "$HOME/.git-credentials" ]] && echo "  ~/.git-credentials exists → remove the github.com line if it is yours"
-command -v gh >/dev/null 2>&1 && echo "  gh CLI installed → 'gh auth status' / 'gh auth logout' if logged in as you"
 echo "  Also check your OS keyring / browser for a saved GitHub login."
 
-# ---- 6. Finally the project folder itself (includes backend/.pgdata database files)
+# ---- 7. Finally the project folder itself (includes backend/.pgdata database files)
 step "DELETE the whole project folder $WORKSPACE (code, .venv, database files)" rm -rf "$WORKSPACE"
 
 bold "Finished."
