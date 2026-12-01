@@ -8,7 +8,7 @@ reports, pruning events, and disease risk from the `risk_engine`.
 ```bash
 cd ~/Desktop/Farming/KrishiMitra-AI
 python3 -m venv .venv
-.venv/bin/pip install --no-cache-dir -r backend/requirements.txt   # also installs risk_engine (editable)
+(cd backend && ../.venv/bin/pip install --no-cache-dir -r requirements.txt)   # run from backend/: installs ../risk_engine (editable)
 
 mkdir -p backend/.pgdata                                   # DB files live here (git-ignored)
 docker compose -f backend/docker-compose.yml up -d --wait  # Postgres 16 on 127.0.0.1:5433
@@ -39,7 +39,7 @@ cd ~/Desktop/Farming/KrishiMitra-AI/backend
 |---|---|
 | `viewer` | read everything |
 | `staff` | read + create/update/delete farm data |
-| `admin` | everything, plus manage users (`/auth/users`) and run the alert job |
+| `admin` | everything, plus manage users (`/auth/users`), run the alert job and import Forms responses |
 
 - **Open endpoints** (no login): `/health`, `/auth/token`, `/tester`,
   `/docs`. Everything else needs `Authorization: Bearer <token>`.
@@ -81,6 +81,7 @@ Tests (use a throwaway `krishimitra_test` DB in the same container):
 | Harvest reports | `POST/GET /harvests` (same filters) · `GET/PATCH/DELETE /harvests/{id}` |
 | Prunings | `POST/GET /prunings` (`?farm_id=`) · `GET/PATCH/DELETE /prunings/{id}` |
 | Risk | `GET /farms/{id}/risk` · `GET /risk/forecast?district=nashik&pruning_date=…` |
+| Forms import | `POST /ingest/{registration\|weekly}` (CSV upload, admin, `?dry_run=`) · `GET /ingest/rejects` (`?form=`) |
 | Alerts | `POST /alerts/run` · `GET /alerts` (`?farm_id=&farmer_id=&status=`) · `GET /farms/{id}/assessments` (`?date_from=&level=`) |
 
 Lists are paginated with `?limit=` (default 50, max 500) and `?offset=`.
@@ -111,6 +112,68 @@ db/schema.sql + db/migrations/*.sql   ← single source of truth for columns
 - **Risk:** `/farms/{id}/risk` uses the farm's lat/long (falling back to
   its farmer's district), plus the most recent pruning on or before today.
   Weather comes live from Open-Meteo.
+
+## Importing Google Forms responses
+
+```bash
+../.venv/bin/python -m app.ingest registration ~/Downloads/registration.csv --dry-run   # preview
+../.venv/bin/python -m app.ingest registration ~/Downloads/registration.csv
+../.venv/bin/python -m app.ingest weekly ~/Downloads/weekly.csv
+../.venv/bin/python -m app.ingest rejects                  # what is waiting, and why
+```
+
+Download each form's responses as CSV: in the form, open **Responses** →
+⋮ → **Download responses (.csv)**, or use **File → Download → CSV** in the
+linked Sheet. Upload the **whole** export every time. The same import is
+`POST /ingest/{form}` (admin) in `/docs`.
+
+- **Order:** Registration first. It creates the farmer (`KMF…`) and their
+  farm (`KMP…`), and reads lat/long from a pasted Maps link if it has one.
+- **Columns** are matched by question title, using
+  `google_forms/definitions/*.js`. If the form gains a question that isn't
+  in the definitions, the whole file is refused with the unknown titles.
+- **Matching weekly rows:** by `mobile_number` (the Weekly form's
+  registration-mobile question). Rows without it fall back to the typed
+  Farmer ID when that is a mobile number or a `KMF` id. The farm is the
+  typed `KMP` id if it belongs to that farmer, else the farmer's only farm.
+  With several farms and no valid id, the row is imported without a farm
+  (shown as a warning).
+- **No duplicates:** each response's id is a hash of form + timestamp +
+  mobile, so importing the same or a newer export skips what is already in.
+- **Held back:** a response with no matching farmer, a bad value or a
+  second registration for the same mobile goes to `ingest_rejects` with
+  the reason. Each later import retries them, so a weekly row goes in once
+  its farmer's registration has been imported.
+- **Dates:** `01/02/2026` is read as day/month unless the file shows
+  otherwise (a day above 12). Pass `--date-order mdy` to override.
+  Timestamps without a time zone are taken as IST.
+
+## Demo data (until real responses arrive)
+
+```bash
+../.venv/bin/python -m app.demo create     # made-up farmers + weekly responses → krishimitra_demo
+../.venv/bin/python -m app.demo replay     # this season's real weather through the alert job
+DATABASE_URL=postgresql+psycopg://krishimitra:krishimitra@127.0.0.1:5433/krishimitra_demo \
+  ../.venv/bin/uvicorn app.main:create_app --factory --reload     # browse it in /tester
+../.venv/bin/python -m app.demo drop       # delete it
+```
+
+- **Separate database.** Everything goes into `krishimitra_demo` in the
+  same container. The real `krishimitra` database is only read, to copy
+  your users so the same login works.
+- **`create`** writes Google-Forms-shaped CSVs to `backend/.demo/`
+  (git-ignored) and imports them with `app.ingest`: 24 farmers in
+  Nashik/Sangli/Pune, weekly responses since 1 Oct, back + forward
+  prunings. It plants the usual mistakes (a second registration, an
+  unregistered mobile, a mobile typed into the Farmer ID box). The same
+  seed always gives the same data.
+- **Fake numbers:** demo farmers use `99999 00001`, `99999 00002`, …
+- **`replay`** runs the daily alert job for every day from the first
+  forward pruning up to the latest archived weather. It uses the
+  Open-Meteo archive (one call per ~10 km cell), and the "forecast" days
+  are the weather that actually happened. Alerts are stored with channel
+  `replay` and never sent. Each replay clears the previous results, then
+  prints alerts per disease × month and district.
 
 ## Daily alerts
 
@@ -150,4 +213,4 @@ Schedule it daily, e.g. 06:00 IST, with `crontab -e`:
 - HTTPS + a real deployment. Until then, run it on localhost only
   (tokens travel in plain HTTP).
 - WhatsApp sender (needs a Business account + approved template).
-- Forms → DB ingest (no survey responses exist yet).
+- Linking a held-back response to a farmer by hand (fix the data, then re-import).

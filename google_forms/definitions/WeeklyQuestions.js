@@ -34,6 +34,15 @@ const WEEKLY_QUESTIONS = [
         required: true
     },
 
+    // Join key for ingest: farmers can't know their Farmer ID.
+    // Added to the live form by addWeeklyMobileQuestion().
+    {
+        type: "phone",
+        field: "mobile_number",
+        title: "नोंदणीच्या वेळी दिलेला मोबाईल क्रमांक\n(Mobile Number used at registration)",
+        required: true
+    },
+
     {
         type: "text",
         field: "farm_id",

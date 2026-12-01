@@ -15,7 +15,7 @@ from typing import Annotated, Any, Optional
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, create_model
 from sqlalchemy import Boolean, Date, DateTime, Integer, Numeric, Table
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 # Same patterns as google_forms/Validators.js
 MOBILE = Annotated[str, StringConstraints(pattern=r"^[6-9][0-9]{9}$")]
@@ -44,6 +44,8 @@ def _py_type(col) -> Any:
     t = col.type
     if isinstance(t, ARRAY):
         return list[str]
+    if isinstance(t, JSONB):
+        return dict[str, Any]
     if isinstance(t, Boolean):
         return bool
     if isinstance(t, Integer):          # SMALLINT / INTEGER / BIGINT

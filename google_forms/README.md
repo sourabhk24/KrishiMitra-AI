@@ -263,7 +263,14 @@ printFarmerMessage()      // ready-to-send WhatsApp message: Registration + Week
 printHarvestMessage()     // harvest-form message (send after harvest season)
 printWeeklyReminder()     // short weekly nudge with the weekly-form link
 closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
+addWeeklyMobileQuestion() // one-off: add the registration-mobile question to the live Weekly form
 ```
+
+**Weekly mobile number:** the backend import matches weekly responses to
+farmers by `mobile_number`, because farmers can't know their Farmer ID.
+`WeeklyMobileQuestion.js` adds that question (same check as Registration)
+right after "Farmer Name" in the newest Weekly form. It is safe to re-run.
+Responses are imported with `python -m app.ingest` (see `backend/README.md`).
 
 **Two names per form:** farmers see the public title from `PublicText.js`
 (e.g. "🍇 शेतकरी नोंदणी | Farmer Registration"). The Drive file keeps the

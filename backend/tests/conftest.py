@@ -18,7 +18,7 @@ ADMIN_URL = settings.psycopg_url
 TEST_DB = ADMIN_URL.rsplit("/", 1)[1] + "_test"
 TEST_URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + TEST_DB
 
-DATA_TABLES = "alerts, risk_assessments, prunings, harvest_reports, weekly_observations, farms, farmers"
+DATA_TABLES = "ingest_rejects, alerts, risk_assessments, prunings, harvest_reports, weekly_observations, farms, farmers"
 
 
 @pytest.fixture(scope="session")

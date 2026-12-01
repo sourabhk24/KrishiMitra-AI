@@ -62,7 +62,9 @@ def farm_context(conn: Connection, tables: dict[str, Table], farm: dict, today: 
 
 
 def forecast(lat: float, lon: float, pruning_date: date | None, stage: str | None,
-             days: int, today: date, weather_cache: dict | None = None) -> list[DayAssessment]:
+             days: int, today: date, weather_cache: dict | None = None,
+             fetch=None) -> list[DayAssessment]:
+    """fetch: weather source with fetch_daily_weather's signature (default: live Open-Meteo)."""
     if stage and stage not in STAGE_KEYS:
         raise RiskInputError(f"unknown stage {stage!r}; expected one of {STAGE_KEYS}")
     if pruning_date and pruning_date > today:
@@ -73,7 +75,7 @@ def forecast(lat: float, lon: float, pruning_date: date | None, stage: str | Non
     wx = weather_cache.get(key) if weather_cache is not None else None
     if wx is None:
         try:
-            wx = weather.fetch_daily_weather(lat, lon, start, forecast_days=days, today=today)
+            wx = (fetch or weather.fetch_daily_weather)(lat, lon, start, forecast_days=days, today=today)
         except (URLError, TimeoutError, KeyError, ValueError) as e:
             raise WeatherUnavailable(f"weather service unavailable: {e}") from e
         if weather_cache is not None:
