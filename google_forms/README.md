@@ -251,15 +251,21 @@ Click **Run**.
 
 ---
 
-# Closing the Survey
+# Sharing / Opening / Closing the Survey
 
-`CloseForms.js` ends data collection without touching collected responses:
+`CloseForms.js` + `ShareForms.js` (run from the Apps Script editor after `clasp push`):
 
 ```
-listKrishiMitraForms()    // dry run — lists matching forms + response counts
+listKrishiMitraForms()    // status, response counts, SHARE link + edit link of every form
+reopenKrishiMitraForms()  // start accepting responses
+printFarmerMessage()      // ready-to-send WhatsApp message with the 3 short links filled in
+printWeeklyReminder()     // short weekly nudge with the weekly-form link
 closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
-reopenKrishiMitraForms()  // undo
 ```
+
+Share only the `forms.gle` SHARE links, never the `/edit` links. If a form
+was created more than once, `listKrishiMitraForms()` marks the newest
+copy; share only that one.
 
 Forms are matched by the `🌾 KrishiMitra AI |` title prefix in Drive.
 
