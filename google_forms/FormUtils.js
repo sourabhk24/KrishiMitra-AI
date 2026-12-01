@@ -9,13 +9,15 @@
 
 
 /**
- * Creates a new KrishiMitra Form
+ * Creates a new KrishiMitra Form.
+ * kind: "registration" | "weekly" | "harvest" (see PublicText.js).
+ * The Drive file gets the internal name; farmers see the public title + intro.
  */
-function createKrishiMitraForm(title, description) {
+function createKrishiMitraForm(kind) {
 
-  const form = FormApp.create(title);
+  const form = FormApp.create(FORM_TEXT[kind].driveName);
 
-  form.setDescription(description);
+  setPublicText_(form, kind);
 
   form.setProgressBar(true);
 
@@ -398,36 +400,5 @@ function printFormLinks(form) {
   Logger.log("");
 
   Logger.log("========================================");
-
-}
-
-
-/**
- * ------------------------------------------------------------
- * STANDARD DESCRIPTION
- * ------------------------------------------------------------
- */
-
-function getStandardDescription() {
-
-return `
-नमस्कार!
-
-KrishiMitra AI हा AI आधारित स्मार्ट शेती प्रकल्प आहे.
-
-या फॉर्ममध्ये दिलेली माहिती केवळ संशोधन आणि AI मॉडेल विकसित करण्यासाठी वापरली जाईल.
-
-आपली वैयक्तिक माहिती गोपनीय ठेवली जाईल.
-
-------------------------------------------------------------
-
-Hello!
-
-KrishiMitra AI is an AI Powered Smart Farming Platform.
-
-The information collected through this form will only be used for research and AI model development.
-
-Your personal information will remain confidential.
-`;
 
 }

@@ -13,18 +13,19 @@
  * form on every run — so duplicates from re-runs are closed too).
  *
  * Usage (Apps Script editor):
- *   1. listKrishiMitraForms()   — dry run, logs what would be closed
- *   2. closeKrishiMitraForms()  — actually closes them
- *   reopenKrishiMitraForms()    — undo, if needed
+ *   listKrishiMitraForms()    — status + SHARE links of every form (changes nothing)
+ *   closeKrishiMitraForms()   — stop accepting responses
+ *   reopenKrishiMitraForms()  — start accepting responses again
+ *   (see ShareForms.js for the ready-to-send farmer message)
  * ============================================================
  */
 
 const KRISHIMITRA_FORM_TITLE_PREFIX = "🌾 KrishiMitra AI |";
 
 const KRISHIMITRA_CLOSED_MESSAGE =
-`KrishiMitra AI सर्वेक्षण आता बंद झाले आहे. आपल्या सहभागाबद्दल धन्यवाद!
+`हे सर्वेक्षण आता बंद झाले आहे. आपल्या सहभागाबद्दल धन्यवाद!
 
-The KrishiMitra AI survey is now closed. Thank you for taking part!`;
+This survey is now closed. Thank you for taking part!`;
 
 
 /**
@@ -66,14 +67,71 @@ function logFormStatus_(form) {
 }
 
 
-/** Dry run — logs the forms that closeKrishiMitraForms() would close. */
+/**
+ * Short link for respondents (https://forms.gle/...). Falls back to the
+ * long /viewform link if shortening fails.
+ */
+function getShareLink_(form) {
+
+  const published = form.getPublishedUrl();
+
+  try {
+    return form.shortenFormUrl(published);
+  } catch (e) {
+    return published;
+  }
+
+}
+
+
+function getCreatedDate_(form) {
+
+  return DriveApp.getFileById(form.getId()).getDateCreated();
+
+}
+
+
+/**
+ * Lists every KrishiMitra form with its SHARE link (for farmers) and EDIT
+ * link (for you only). Copies with the same title (from re-running a
+ * create* function) are grouped; the newest copy is marked as the one to share.
+ */
 function listKrishiMitraForms() {
 
   const forms = findKrishiMitraForms();
 
-  Logger.log("Found %s KrishiMitra form(s):", forms.length);
+  Logger.log("Found %s KrishiMitra form(s).", forms.length);
 
-  forms.forEach(logFormStatus_);
+  // Group by INTERNAL Drive name (stable); the farmer-facing title may differ.
+  const byName = {};
+  forms.forEach(function (form) {
+    const name = getDriveName_(form);
+    (byName[name] = byName[name] || []).push(form);
+  });
+
+  Object.keys(byName).sort().forEach(function (name) {
+
+    const copies = byName[name].sort(function (a, b) {
+      return getCreatedDate_(b) - getCreatedDate_(a);
+    });
+
+    Logger.log("");
+    Logger.log("==== %s ====", name);
+    if (copies.length > 1) {
+      Logger.log("⚠ %s copies exist. Share ONLY the newest one.", copies.length);
+    }
+
+    copies.forEach(function (form, i) {
+      Logger.log("%s", i === 0 ? "[NEWEST: share this one]" : "[older copy: do not share]");
+      Logger.log("   farmers see title   : %s", form.getTitle());
+      Logger.log("   accepting responses : %s", form.isAcceptingResponses() ? "YES" : "NO (run reopenKrishiMitraForms)");
+      Logger.log("   responses so far    : %s", form.getResponses().length);
+      Logger.log("   created             : %s", getCreatedDate_(form));
+      Logger.log("   SHARE link (farmers): %s", getShareLink_(form));
+      Logger.log("   edit link (you only): %s", form.getEditUrl());
+    });
+
+  });
 
 }
 

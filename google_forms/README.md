@@ -251,15 +251,29 @@ Click **Run**.
 
 ---
 
-# Closing the Survey
+# Sharing / Opening / Closing the Survey
 
-`CloseForms.js` ends data collection without touching collected responses:
+`CloseForms.js` + `ShareForms.js` (run from the Apps Script editor after `clasp push`):
 
 ```
-listKrishiMitraForms()    // dry run — lists matching forms + response counts
+applyPublicText()         // set the short, neutral farmer-facing title + intro (PublicText.js)
+listKrishiMitraForms()    // status, response counts, SHARE link + edit link of every form
+reopenKrishiMitraForms()  // start accepting responses
+printFarmerMessage()      // ready-to-send WhatsApp message: Registration + Weekly links
+printHarvestMessage()     // harvest-form message (send after harvest season)
+printWeeklyReminder()     // short weekly nudge with the weekly-form link
 closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
-reopenKrishiMitraForms()  // undo
 ```
+
+**Two names per form:** farmers see the public title from `PublicText.js`
+(e.g. "🍇 शेतकरी नोंदणी | Farmer Registration"). The Drive file keeps the
+internal name ("🌾 KrishiMitra AI | …"), which the scripts use to find the
+forms, so don't rename the Drive files. Consent questions are intentionally
+unchanged.
+
+Share only the `forms.gle` SHARE links, never the `/edit` links. If a form
+was created more than once, `listKrishiMitraForms()` marks the newest
+copy; share only that one.
 
 Forms are matched by the `🌾 KrishiMitra AI |` title prefix in Drive.
 
