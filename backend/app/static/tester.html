@@ -126,10 +126,15 @@
     <div class="row">
       <label>Date<input id="ob-date" type="date"></label>
       <label>Crop stage<select id="ob-stage">
-        <option>Vegetative</option><option>Flowering</option><option selected>Fruit Formation</option><option>Ripening</option><option>Harvest Ready</option></select></label>
+        <option>डोळे फुटणे (Budbreak)</option><option>फूट वाढ (Shoot growth)</option><option>फुलोरा (Flowering)</option>
+        <option selected>मणी वाढ (Berry set &amp; development)</option><option>पक्वता (Veraison &amp; ripening)</option>
+        <option>काढणीस तयार (Harvest ready)</option></select></label>
       <label>Disease found?<select id="ob-found"><option value="false">No</option><option value="true">Yes</option></select></label>
-      <label>Disease name<input id="ob-disease" placeholder="Powdery mildew"></label>
-      <label>Severity<select id="ob-sev"><option value="">—</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
+      <label>Disease name<select id="ob-disease"><option value="">—</option><option>केवडा (Downy Mildew)</option>
+        <option>भुरी (Powdery Mildew)</option><option>करपा (Anthracnose)</option><option>घडकुज (Botrytis Bunch Rot)</option>
+        <option>जिवाणूजन्य ठिपके (Bacterial Leaf Spot)</option><option>इतर / माहित नाही (Other / not sure)</option></select></label>
+      <label>Severity<select id="ob-sev"><option value="">—</option><option>कमी (Low)</option><option>मध्यम (Medium)</option>
+        <option>जास्त (High)</option><option>गंभीर (Critical)</option></select></label>
     </div>
     <div class="row" style="margin-top:.6rem"><button class="go" onclick="addObservation()">Add observation</button>
       <span class="muted small">Uses the farmer + farm IDs from steps 1–2.</span></div>

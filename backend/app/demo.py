@@ -8,8 +8,9 @@
   1. migrates it and copies your users, so the same login works
   2. writes made-up Registration + Weekly CSVs shaped like Google Forms
      exports to backend/.demo/, including typical mistakes (duplicate
-     registration, unknown mobile, mobile typed into the Farmer ID box)
-  3. imports them with app.ingest, then adds back + forward prunings
+     registration, a weekly response from an unregistered mobile)
+  3. imports them with app.ingest (weekly responses report the last
+     pruning), then makes sure every farm has its back + forward pruning
 
 `replay` runs the daily alert job for every day of a past period, with real
 weather from the Open-Meteo archive instead of the live forecast. The days
@@ -38,6 +39,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Engine
 
 from krishimitra_risk import weather
@@ -54,7 +56,6 @@ DEMO_DIR = REPO_ROOT / "backend" / ".demo"
 MOBILE_PREFIX = "99999"            # demo farmers: 9999900001, 9999900002, ...
 UNREGISTERED_MOBILE = "9999900999"
 YES, NO = "Yes / होय", "No / नाही"
-GRAPES = "द्राक्षे (Grapes)"
 
 FIRST_NAMES = ["Ramesh", "Suresh", "Sunita", "Vijay", "Anil", "Kavita", "Sanjay", "Prakash", "Manisha",
                "Dattatray", "Ganesh", "Shobha", "Balasaheb", "Nitin", "Rekha", "Santosh", "Vaishali", "Ashok"]
@@ -68,8 +69,8 @@ PLACES = {
                ("Kavathe Mahankal", "Kavathe Mahankal", "416405")],
     "Pune": [("Baramati", "Baramati", "413102"), ("Indapur", "Indapur", "413106"), ("Junnar", "Junnar", "410502")],
 }
-VARIETIES = ["Thompson Seedless", "Sonaka", "Sharad Seedless", "Manik Chaman", "Krishna Seedless"]
-DISEASES_SEEN = ["Downy mildew / केवडा", "Powdery mildew / भुरी", "Anthracnose / करपा"]
+# Days after pruning when each crop_stage option (in form order) starts.
+STAGE_FROM_DAY = (0, 20, 45, 60, 110, 140)
 
 log = logging.getLogger("krishimitra.demo")
 
@@ -124,7 +125,7 @@ def _generic(q, rng: random.Random) -> str:
     if q.type in ("dropdown", "multipleChoice"):
         return rng.choice(q.options)
     if q.type == "checkbox":
-        return ", ".join(rng.sample(q.options, rng.randint(1, min(3, len(q.options)))))
+        return ";".join(rng.sample(q.options, rng.randint(1, min(3, len(q.options)))))   # as in a Forms download
     if q.type == "yesno":
         return YES if rng.random() < 0.7 else NO
     if q.type == "rating":
@@ -136,11 +137,13 @@ def _row(form: str, answers: dict, rng: random.Random) -> dict:
     return {q.field: answers[q.field] if q.field in answers else _generic(q, rng) for q in load_questions(form)}
 
 
+def _options(form: str, field: str) -> tuple[str, ...]:
+    return next(q.options for q in load_questions(form) if q.field == field)
+
+
 def _stage(days_since_pruning: int) -> str:
-    for limit, stage in ((30, "Vegetative"), (50, "Flowering"), (110, "Fruit Formation"), (140, "Ripening")):
-        if days_since_pruning < limit:
-            return stage
-    return "Harvest Ready"
+    stages = _options("weekly", "crop_stage")
+    return stages[sum(days_since_pruning >= d for d in STAGE_FROM_DAY) - 1]
 
 
 def make_farmers(n: int, season: int, rng: random.Random) -> list[dict]:
@@ -154,7 +157,8 @@ def make_farmers(n: int, season: int, rng: random.Random) -> list[dict]:
             "i": i, "name": f"{rng.choice(FIRST_NAMES)} {rng.choice(SURNAMES)}",
             "mobile": f"{MOBILE_PREFIX}{i:05d}", "district": district, "village": village, "taluka": taluka,
             "pin": pin, "lat": round(base["lat"] + rng.uniform(-0.12, 0.12), 4),
-            "lon": round(base["lon"] + rng.uniform(-0.12, 0.12), 4), "variety": rng.choice(VARIETIES),
+            "lon": round(base["lon"] + rng.uniform(-0.12, 0.12), 4),
+            "variety": rng.choice(_options("registration", "crop_variety")[:6]),
             "back": date(season, 4, rng.randint(1, 30)),
             "forward": date(season, 9, 15) + timedelta(days=rng.randint(0, 35)),
             "registered": date(season, 9, 20) + timedelta(days=rng.randint(0, 10)),
@@ -175,7 +179,7 @@ def registration_rows(farmers: list[dict], rng: random.Random) -> list[dict]:
             "age": str(rng.randint(24, 68)), "village": f["village"], "taluka": f["taluka"],
             "district": f["district"], "state": "Maharashtra", "pincode": f["pin"], "gps_location": gps,
             "farm_name": f"{f['village']} vineyard", "farm_area": str(area),
-            "current_crops": GRAPES, "main_crop": GRAPES, "crop_variety": f["variety"],
+            "crop_variety": f["variety"],
             "average_yield": str(int(area * rng.randint(8, 14)) * 1000),
             "consent": NO if f["i"] in (5, 17) else YES,
         }
@@ -189,37 +193,30 @@ def registration_rows(farmers: list[dict], rng: random.Random) -> list[dict]:
 
 
 def weekly_rows(farmers: list[dict], first: date, last: date, rng: random.Random) -> list[dict]:
+    forward_text, back_text = _options("weekly", "last_pruning_type")
+    diseases, severities = _options("weekly", "disease_name"), _options("weekly", "disease_severity")
     rows = []
     monday = first - timedelta(days=first.weekday())
     while monday <= last:
         for f in farmers:
             if monday < f["registered"] or rng.random() > 0.75:
                 continue
-            age = (monday - f["forward"]).days if monday >= f["forward"] else (monday - f["back"]).days
+            kind = "forward" if monday >= f["forward"] else "back"
             disease = rng.random() < 0.2
-            rain = rng.random() < 0.3
-            typed_id = rng.choice([f["mobile"], f["name"], "-", "माहित नाही"])
             answers = {
                 "Timestamp": _forms_timestamp(monday + timedelta(days=rng.randint(0, 2)), rng),
-                "farmer_id": typed_id, "farmer_name": f["name"], "mobile_number": f["mobile"],
-                "farm_id": "-", "observation_date": monday.isoformat(), "district": f["district"],
-                "crop_name": GRAPES, "crop_variety": f["variety"], "crop_stage": _stage(age),
-                "crop_age": str(age), "plant_height": str(rng.randint(120, 200)),
-                "irrigation_frequency": str(rng.randint(1, 5)), "fertilizer_quantity": str(rng.randint(10, 60)),
+                "farmer_name": f["name"], "mobile_number": f["mobile"], "observation_date": monday.isoformat(),
+                "last_pruning_date": f[kind].isoformat(),
+                "last_pruning_type": forward_text if kind == "forward" else back_text,
+                "crop_stage": _stage((monday - f[kind]).days),
                 "disease_found": YES if disease else NO,
-                "disease_name": rng.choice(DISEASES_SEEN) if disease else "",
-                "disease_severity": rng.choice(["Low", "Medium", "High"]) if disease else "",
-                "rainfall": YES if rain else NO, "estimated_rainfall": str(rng.randint(2, 40)) if rain else "",
-                "sensor_installed": NO, "available_sensors": "", "weekly_consent": YES,
+                "disease_name": rng.choice(diseases[:3]) if disease else "",
+                "disease_severity": rng.choice(severities[:3]) if disease else "",
+                "rainfall": YES if rng.random() < 0.3 else NO, "weekly_consent": YES,
             }
             rows.append(_row("weekly", answers, rng) | {"Timestamp": answers["Timestamp"]})
         monday += timedelta(days=7)
     if rows:
-        # Old-style row: no mobile, number typed (with +91) into the Farmer ID box → matched by fallback.
-        f = farmers[0]
-        own = next((r for r in rows if r["mobile_number"] == f["mobile"]), rows[0])
-        rows.append(dict(own, mobile_number="", farmer_id=f"+91 {f['mobile'][:5]} {f['mobile'][5:]}",
-                         Timestamp=_forms_timestamp(last, rng)))
         # Someone who never registered → held back.
         rows.append(dict(rows[0], mobile_number=UNREGISTERED_MOBILE, farmer_name="Unknown Farmer",
                          Timestamp=_forms_timestamp(last, rng)))
@@ -244,9 +241,11 @@ def add_prunings(engine: Engine, tables: dict, farmers: list[dict]) -> int:
                             .join(fr, fr.c.farmer_id == farms.c.farmer_id)).all()
         values = [{"farm_id": farm_id, "pruning_date": by_mobile[mobile][kind], "pruning_type": kind}
                   for farm_id, mobile in rows if mobile in by_mobile for kind in ("back", "forward")]
-        if values:
-            conn.execute(prunings.insert().values(values))
-    return len(values)
+        if not values:
+            return 0
+        added = conn.execute(pg_insert(prunings).values(values).on_conflict_do_nothing()
+                             .returning(prunings.c.pruning_id)).all()
+    return len(added)
 
 
 def generate(engine: Engine, tables: dict, *, season: int, n_farmers: int, out_dir: Path,
@@ -377,7 +376,7 @@ def main(argv=None) -> int:
         print(f"created {DEMO_DB} (season {args.season}); CSVs in {DEMO_DIR}")
         _print_import(reg)
         _print_import(wk)
-        print(f"  {'prunings':12} {n_prunings:3} added (back + forward per farm)")
+        print(f"  {'prunings':12} {n_prunings:3} more added (each farm's back + forward pruning)")
         print("\nNext: python -m app.demo replay, then start the API on the demo database:\n"
               f"  DATABASE_URL={demo_url()} ../.venv/bin/uvicorn app.main:create_app --factory --reload")
         return 0

@@ -14,6 +14,8 @@ runner (`python -m app.migrate`), not by hand.
 | `migrations/003_risk_assessments_and_alerts.sql` | `risk_assessments` (daily engine output per farm × day × disease) + `alerts` (notification events). |
 | `migrations/004_users.sql` | `users` (API login + roles). |
 | `migrations/005_forms_ingest.sql` | Forms import: `weekly_observations.mobile_number`, one row per `source_response_id`, `ingest_rejects` (responses waiting for review). |
+| `migrations/006_weekly_pruning.sql` | Short Weekly form: `weekly_observations.last_pruning_date` + `last_pruning_type`. |
+| `migrations/007_grapes_only.sql` | Grape-only Registration form: `farms.main_crop` defaults to grapes. |
 
 New schema changes go in a new `migrations/NNN_name.sql`; the runner
 applies each file once, in its own transaction, and records it in

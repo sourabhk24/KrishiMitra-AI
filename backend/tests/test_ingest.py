@@ -1,17 +1,12 @@
 import csv
 import io
-import json
-import re
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from app.config import REPO_ROOT
-from app.ingest import (IngestError, as_mobile, detect_date_order, ingest_csv, load_questions,
+from app.ingest import (IngestError, detect_date_order, ingest_csv, load_constants, load_questions, norm_title,
                         parse_lat_lon, parse_timestamp)
 from conftest import user_headers
-
-FORMS_DIR = REPO_ROOT / "google_forms"
 
 
 def export(form: str, rows: list[dict], drop: tuple = ()) -> str:
@@ -27,16 +22,18 @@ def export(form: str, rows: list[dict], drop: tuple = ()) -> str:
 
 def registration(mobile="9876543210", ts="2026/12/01 6:30:00 PM GMT+5:30", **extra) -> dict:
     return {"Timestamp": ts, "farmer_name": "Ramesh Patil", "mobile_number": mobile, "district": "Nashik",
-            "age": "45", "smartphone": "Yes / होय", "internet": "No / नाही",
-            "languages": "Marathi, Hindi", "farm_area": "2.5", "main_crop": "द्राक्षे (Grapes)",
+            "village": "Niphad", "taluka": "Niphad",
+            "languages": "मराठी, हिंदी", "farm_area": "2.5", "crop_variety": "सोनाका (Sonaka)",
             "gps_location": "https://www.google.com/maps/@19.9975,73.7898,15z", "consent": "Yes / होय",
             **extra}
 
 
 def weekly(mobile="9876543210", ts="2026/12/08 7:00:00 AM GMT+5:30", **extra) -> dict:
-    return {"Timestamp": ts, "farmer_id": "don't know", "farmer_name": "Ramesh Patil", "mobile_number": mobile,
-            "farm_id": "", "observation_date": "2026-12-07", "pest_found": "No / नाही",
-            "fertilizer_type": "Urea, NPK", "crop_age": "60", "weekly_consent": "Yes / होय", **extra}
+    return {"Timestamp": ts, "farmer_name": "Ramesh Patil", "mobile_number": mobile,
+            "observation_date": "2026-12-07", "last_pruning_date": "2026-10-05",
+            "last_pruning_type": "फळ छाटणी (Forward / fruit pruning)", "crop_stage": "मणी वाढ (Berry set & development)",
+            "disease_found": "Yes / होय", "disease_name": "भुरी (Powdery Mildew)", "pest_found": "No / नाही",
+            "weekly_consent": "Yes / होय", **extra}
 
 
 def run(client, form, text, **kw):
@@ -51,18 +48,19 @@ def test_every_form_field_is_a_column(app):
     targets = {"registration": ("farmers", "farms"), "weekly": ("weekly_observations",)}
     for form, names in targets.items():
         questions = load_questions(form)
-        assert len({re.sub(r"\s+", " ", q.title) for q in questions}) == len(questions), "duplicate titles"
+        assert len({norm_title(q.title) for q in questions}) == len(questions), "duplicate titles"
         for q in questions:
             assert sum(q.field in tables[n].c for n in names) == 1, f"{form}.{q.field}"
     assert "mobile_number" in [q.field for q in load_questions("weekly")]
 
 
 def test_no_option_contains_the_checkbox_separator():
-    """Forms joins checkbox answers with ', ', so splitting is only safe while no option has one."""
-    for path in [FORMS_DIR / "constants.js", *(FORMS_DIR / "definitions").glob("*.js")]:
-        for array in re.findall(r"\[([^\[\]]*)\]", path.read_text(encoding="utf-8")):
-            for literal in re.findall(r'"(?:[^"\\]|\\.)*"', array):
-                assert ", " not in json.loads(literal), f"{path.name}: {literal}"
+    """Checkbox answers are joined with ';' or ', ', so splitting is only safe while no option has one."""
+    lists = dict(load_constants())
+    lists |= {f"{form}.{q.field}": q.options for form in ("registration", "weekly") for q in load_questions(form)}
+    assert lists["registration.languages"] and lists["weekly.crop_stage"]      # options really are parsed
+    for name, options in lists.items():
+        assert not [o for o in options if ", " in o or ";" in o], name
 
 
 # ------------------------------------------------------------ parsing
@@ -85,9 +83,7 @@ def test_date_order_detection():
         detect_date_order(["25/12/2026", "12/25/2026"])
 
 
-def test_mobile_and_location_parsing():
-    assert as_mobile("+91 98765-43210") == as_mobile("098765 43210") == "9876543210"
-    assert as_mobile("KMF00001") is None and as_mobile("12345") is None
+def test_location_parsing():
     assert parse_lat_lon("19.9975, 73.7898") == (19.9975, 73.7898)
     assert parse_lat_lon("https://maps.google.com/?q=19.9975,73.7898") == (19.9975, 73.7898)
     assert parse_lat_lon("https://maps.app.goo.gl/abc") is None
@@ -101,13 +97,21 @@ def test_registration_creates_farmer_and_farm(client):
 
     farmer = client.get("/farmers/by-mobile/9876543210").json()
     assert farmer["farmer_id"] == "KMF00001"
-    assert farmer["smartphone"] is True and farmer["internet"] is False
-    assert farmer["languages"] == ["Marathi", "Hindi"] and farmer["age"] == 45
+    assert farmer["consent"] is True and farmer["village"] == "Niphad"
+    assert farmer["languages"] == ["मराठी", "हिंदी"]                      # checkbox → list
     assert farmer["submitted_at"].startswith("2026-12-01T13:00:00")   # stored as UTC
     assert farmer["source_response_id"].startswith("registration:")
     (farm,) = client.get("/farmers/KMF00001/farms").json()
     assert (farm["farm_area"], farm["latitude"], farm["longitude"]) == (2.5, 19.9975, 73.7898)
+    assert (farm["main_crop"], farm["crop_variety"]) == ("द्राक्षे (Grapes)", "सोनाका (Sonaka)")   # grapes by default
     assert farm["source_response_id"] == farmer["source_response_id"]
+
+
+@pytest.mark.parametrize("joined", ["मराठी;English", "मराठी, English"])
+def test_checkbox_answers_from_download_or_sheet(client, joined):
+    """The Forms "Download responses" CSV joins choices with ';', the linked Sheet with ', '."""
+    run(client, "registration", export("registration", [registration(languages=joined)]))
+    assert client.get("/farmers").json()[0]["languages"] == ["मराठी", "English"]
 
 
 def test_reimport_never_duplicates(client):
@@ -122,14 +126,14 @@ def test_bad_rows_are_rejected_and_kept_for_review(client):
     text = export("registration", [
         registration(),
         registration(ts="2026/12/02 9:00:00 AM GMT+5:30", farmer_name="Second try"),   # same mobile
-        registration(mobile="9123456780", age="forty"),
+        registration(mobile="9123456780", farm_area="two"),
         registration(mobile="9123456781", district="Atlantis"),
     ])
     report = run(client, "registration", text)
     assert report.imported == 1
     reasons = [r["reason"] for r in report.rejected]
     assert "already registered as KMF00001" in reasons[0]
-    assert "age: not a number" in reasons[1]
+    assert "farm_area: not a number" in reasons[1]
     assert "ref_districts" in reasons[2]
     rejects = client.get("/ingest/rejects").json()
     assert len(rejects) == 3 and "Second try" in [r["answers"]["farmer_name"] for r in rejects]
@@ -141,6 +145,14 @@ def test_dry_run_saves_nothing(client):
     report = run(client, "registration", export("registration", [registration()]), dry_run=True)
     assert report.imported == 1 and report.dry_run
     assert client.get("/farmers").json() == []
+
+
+@pytest.mark.parametrize("line_break", ["\n", " ", ""])
+def test_headers_match_however_forms_stored_the_line_break(client, line_break):
+    """Titles are 'मराठी\n(English)'; the live form/Sheet may keep the break, use a space or drop it."""
+    header, body = export("registration", [registration()]).split("\r\n", 1)
+    text = header.replace("\n", line_break) + "\r\n" + body
+    assert run(client, "registration", text).imported == 1
 
 
 def test_wrong_file_is_refused(client):
@@ -158,8 +170,21 @@ def test_weekly_matches_by_mobile_number(client):
     assert (report.imported, report.rejected, report.warnings) == (1, [], [])
     (obs,) = client.get("/observations").json()
     assert (obs["farmer_id"], obs["farm_id"]) == ("KMF00001", "KMP00001")
-    assert obs["observation_date"] == "2026-12-07" and obs["fertilizer_type"] == ["Urea", "NPK"]
-    assert obs["mobile_number"] == "9876543210"
+    assert obs["observation_date"] == "2026-12-07" and obs["disease_found"] is True
+    assert obs["disease_name"] == "भुरी (Powdery Mildew)" and obs["mobile_number"] == "9876543210"
+
+
+def test_weekly_pruning_feeds_the_risk_engine(client):
+    run(client, "registration", export("registration", [registration()]))
+    report = run(client, "weekly", export("weekly", [
+        weekly(),
+        weekly(ts="2026/12/15 7:00:00 AM GMT+5:30", observation_date="2026-12-14"),       # same pruning again
+        weekly(ts="2026/12/22 7:00:00 AM GMT+5:30", last_pruning_date="2027-01-05"),      # in the future
+    ]))
+    assert report.imported == 3 and len(report.warnings) == 1 and "after the submission date" in report.warnings[0]
+    (p,) = client.get("/prunings").json()
+    assert (p["farm_id"], p["pruning_date"], p["pruning_type"]) == ("KMP00001", "2026-10-05", "forward")
+    assert client.get("/observations").json()[0]["last_pruning_type"].startswith("फळ छाटणी")
 
 
 def test_weekly_before_registration_is_retried(client):
@@ -174,22 +199,13 @@ def test_weekly_before_registration_is_retried(client):
     assert client.get("/ingest/rejects").json() == []
 
 
-@pytest.mark.parametrize("typed", ["+91 98765 43210", "kmf00001"])
-def test_old_weekly_export_falls_back_to_typed_farmer_id(client, typed):
-    """Exports from before the mobile question was added have no mobile_number column."""
-    run(client, "registration", export("registration", [registration()]))
-    text = export("weekly", [weekly(farmer_id=typed)], drop=("mobile_number",))
-    assert run(client, "weekly", text).imported == 1
-    assert client.get("/observations").json()[0]["farmer_id"] == "KMF00001"
-
-
-def test_weekly_with_several_farms_needs_the_farm_id(client):
+def test_farmer_with_several_farms_is_imported_without_farm(client):
     run(client, "registration", export("registration", [registration()]))
     client.post("/farms", json={"farmer_id": "KMF00001", "farm_name": "Plot B"})
-    report = run(client, "weekly", export("weekly", [weekly(), weekly(ts="2026/12/15 7:00:00 AM GMT+5:30",
-                                                                    farm_id="kmp00002")]))
-    assert report.imported == 2 and len(report.warnings) == 1
-    assert [o["farm_id"] for o in client.get("/observations").json()] == [None, "KMP00002"]
+    report = run(client, "weekly", export("weekly", [weekly()]))
+    assert report.imported == 1 and "has 2 farms" in report.warnings[0]
+    assert client.get("/observations").json()[0]["farm_id"] is None
+    assert client.get("/prunings").json() == []          # no farm → pruning can't be placed
 
 
 def test_ambiguous_dates_warn_and_flag_overrides(client):

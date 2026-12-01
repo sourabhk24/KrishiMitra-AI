@@ -6,11 +6,11 @@
     "method": "Daily GDD = max(0, (min(Tmax, cap) + max(Tmin, base)) / 2 - base)  — floored at 0, capped at t_cap (architecture-review gap #6)."
   },
   "stages": [
-    {"key": "budbreak",          "gdd_from": 0,    "name_en": "Budbreak",                "name_mr": "डोळे फुटणे",      "form_crop_stage": "Germination"},
-    {"key": "vegetative",        "gdd_from": 120,  "name_en": "Shoot growth",            "name_mr": "फूट वाढ",         "form_crop_stage": "Vegetative"},
-    {"key": "flowering",         "gdd_from": 450,  "name_en": "Flowering",               "name_mr": "फुलोरा",          "form_crop_stage": "Flowering"},
-    {"key": "berry_development", "gdd_from": 650,  "name_en": "Berry set & development", "name_mr": "मणी वाढ",         "form_crop_stage": "Fruit Formation"},
-    {"key": "ripening",          "gdd_from": 1150, "name_en": "Veraison & ripening",     "name_mr": "पक्वता",          "form_crop_stage": "Ripening"},
-    {"key": "harvest",           "gdd_from": 1650, "name_en": "Harvest ready",           "name_mr": "काढणीस तयार",     "form_crop_stage": "Harvest Ready"}
+    {"key": "budbreak",          "gdd_from": 0,    "name_en": "Budbreak",                "name_mr": "डोळे फुटणे",      "form_crop_stage": "डोळे फुटणे (Budbreak)"},
+    {"key": "vegetative",        "gdd_from": 120,  "name_en": "Shoot growth",            "name_mr": "फूट वाढ",         "form_crop_stage": "फूट वाढ (Shoot growth)"},
+    {"key": "flowering",         "gdd_from": 450,  "name_en": "Flowering",               "name_mr": "फुलोरा",          "form_crop_stage": "फुलोरा (Flowering)"},
+    {"key": "berry_development", "gdd_from": 650,  "name_en": "Berry set & development", "name_mr": "मणी वाढ",         "form_crop_stage": "मणी वाढ (Berry set & development)"},
+    {"key": "ripening",          "gdd_from": 1150, "name_en": "Veraison & ripening",     "name_mr": "पक्वता",          "form_crop_stage": "पक्वता (Veraison & ripening)"},
+    {"key": "harvest",           "gdd_from": 1650, "name_en": "Harvest ready",           "name_mr": "काढणीस तयार",     "form_crop_stage": "काढणीस तयार (Harvest ready)"}
   ]
 }

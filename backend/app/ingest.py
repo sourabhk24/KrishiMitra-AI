@@ -12,10 +12,11 @@ Registration first.
     google_forms/definitions/*.js, so there is no hand-kept mapping.
   * Answers are converted (Yes/No → bool, checkbox → list, ...) and validated
     with the same generated models as the API.
-  * Each response gets a stable id (form + timestamp + mobile/typed ID), so
+  * Each response gets a stable id (form + timestamp + mobile), so
     re-importing an export, or a newer one, never duplicates rows.
-  * Weekly rows are matched to a farmer by mobile_number; rows without one
-    fall back to the typed Farmer ID when it is a mobile number or KMF id.
+  * Weekly rows are matched to a farmer by mobile_number, and to the farmer's
+    farm when they have exactly one. A reported last pruning is also stored
+    in `prunings`, which the risk engine reads.
   * Anything that can't be imported is stored in `ingest_rejects` with the
     reason and retried on every later import.
 """
@@ -83,8 +84,12 @@ def _prop(body: str, name: str) -> str | None:
 
 
 def norm_title(title: str) -> str:
-    """Sheet headers keep the title's line break; compare with whitespace collapsed."""
-    return " ".join(title.split())
+    """Match key for titles/headers: all whitespace removed.
+
+    The definitions put a line break between the Marathi and English parts;
+    Forms may keep it, turn it into a space or drop it.
+    """
+    return "".join(title.split())
 
 
 def _js_source(path: Path) -> str:
@@ -194,8 +199,8 @@ def convert(q: Question, raw: str | None, order: str):
         if head in ("no", "नाही"):
             return False
         raise RowError(f"{q.field}: expected Yes or No, got {raw!r}")
-    if q.type == "checkbox":                       # Forms joins choices with ", "
-        return [v.strip() for v in raw.split(", ") if v.strip()]
+    if q.type == "checkbox":   # choices joined with ";" (Forms CSV download) or ", " (linked Sheet)
+        return [v.strip() for v in re.split(r";|, ", raw) if v.strip()]
     if q.type == "date":
         try:
             return parse_date(raw, order)
@@ -208,16 +213,6 @@ def convert(q: Question, raw: str | None, order: str):
             raise RowError(f"{q.field}: not a number: {raw!r}") from None
         return int(n) if n.is_integer() else n
     return raw
-
-
-def as_mobile(text: str | None) -> str | None:
-    """'+91 98765-43210' / '098765 43210' → '9876543210'; None if it isn't a mobile number."""
-    digits = re.sub(r"\D", "", text or "")
-    if len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    elif len(digits) == 11 and digits.startswith("0"):
-        digits = digits[1:]
-    return digits if re.fullmatch(r"[6-9]\d{9}", digits) else None
 
 
 def parse_lat_lon(text: str | None) -> tuple[float, float] | None:
@@ -255,8 +250,6 @@ def _models(tables: dict[str, Table]) -> dict:
 
 def _response_id(form: str, submitted: str, values: dict) -> str:
     key = values.get("mobile_number") or ""
-    if form == "weekly":
-        key += "|" + (values.get("farmer_id") or "")
     return f"{form}:" + hashlib.sha256(f"{submitted}|{key}".encode()).hexdigest()[:16]
 
 
@@ -277,40 +270,46 @@ def _import_registration(conn: Connection, t: dict, models: dict, values: dict, 
     crud.insert(conn, farms, models["farms"].model_validate(farm))
 
 
-def resolve_farmer(conn: Connection, farmers: Table, mobile: str | None, typed_id: str | None) -> str | None:
-    """farmer_id by mobile_number, else by the typed Farmer ID (a mobile number or a KMF id)."""
-    for number in (as_mobile(mobile), as_mobile(typed_id)):
-        if number:
-            found = conn.execute(select(farmers.c.farmer_id).where(farmers.c.mobile_number == number)).scalar()
-            if found:
-                return found
-    kmf = (typed_id or "").strip().upper()
-    if re.fullmatch(r"KMF\d{5}", kmf):
-        return conn.execute(select(farmers.c.farmer_id).where(farmers.c.farmer_id == kmf)).scalar()
-    return None
-
-
-def _resolve_farm(conn: Connection, farms: Table, farmer_id: str, typed_id: str | None) -> str | None:
-    """The typed KMP id if it is this farmer's, else the farmer's only farm, else None."""
-    owned = conn.execute(select(farms.c.farm_id).where(farms.c.farmer_id == farmer_id)).scalars().all()
-    typed = (typed_id or "").strip().upper()
-    if typed in owned:
-        return typed
-    return owned[0] if len(owned) == 1 else None
+def _farmer_and_farm(conn: Connection, t: dict, mobile: str | None) -> tuple[str | None, int, str | None]:
+    """(farmer_id, number of farms, the farm_id if exactly one) for a mobile number."""
+    farmer_id = conn.execute(select(t["farmers"].c.farmer_id).where(t["farmers"].c.mobile_number == mobile)).scalar()
+    if farmer_id is None:
+        return None, 0, None
+    owned = conn.execute(select(t["farms"].c.farm_id).where(t["farms"].c.farmer_id == farmer_id)).scalars().all()
+    return farmer_id, len(owned), owned[0] if len(owned) == 1 else None
 
 
 def _import_weekly(conn: Connection, t: dict, models: dict, values: dict, meta: dict, report: Report):
     weekly = t["weekly_observations"]
-    farmer_id = resolve_farmer(conn, t["farmers"], values.get("mobile_number"), values.get("farmer_id"))
+    mobile = values.get("mobile_number")
+    farmer_id, n_farms, farm_id = _farmer_and_farm(conn, t, mobile)
     if farmer_id is None:
-        raise RowError(f"no registered farmer with mobile {values.get('mobile_number') or '-'} "
-                       f"or Farmer ID {values.get('farmer_id') or '-'!r} (import Registration first)")
-    farm_id = _resolve_farm(conn, t["farms"], farmer_id, values.get("farm_id"))
+        raise RowError(f"no registered farmer with mobile {mobile or '-'} (import Registration first)")
     if farm_id is None:
-        report.warnings.append(f"{meta['source_response_id']}: {farmer_id} has no single farm matching "
-                               f"{values.get('farm_id')!r}; imported without farm_id")
+        report.warnings.append(f"{meta['source_response_id']}: {farmer_id} has {n_farms} farms; "
+                               "imported without farm_id")
     row = _columns(weekly, values) | meta | {"farmer_id": farmer_id, "farm_id": farm_id}
     crud.insert(conn, weekly, models["weekly_observations"].model_validate(row))
+    if farm_id:
+        _record_pruning(conn, t["prunings"], farm_id, values, meta, report)
+
+
+def _record_pruning(conn: Connection, prunings: Table, farm_id: str, values: dict, meta: dict, report: Report):
+    """The weekly form's last pruning → `prunings`, which the risk engine reads (one row per farm × date)."""
+    when, kind_text = values.get("last_pruning_date"), (values.get("last_pruning_type") or "").lower()
+    if not when:
+        return
+    rid = meta["source_response_id"]
+    kind = "back" if "back" in kind_text else "forward" if ("forward" in kind_text or "fruit" in kind_text) else None
+    if kind is None:
+        report.warnings.append(f"{rid}: pruning type {values.get('last_pruning_type')!r} not recognised; "
+                               "pruning not recorded")
+        return
+    if meta["submitted_at"] and when > meta["submitted_at"].astimezone(IST).date():
+        report.warnings.append(f"{rid}: last pruning {when} is after the submission date; pruning not recorded")
+        return
+    conn.execute(pg_insert(prunings).values(farm_id=farm_id, pruning_date=when, pruning_type=kind,
+                                            notes=f"from weekly form {rid}").on_conflict_do_nothing())
 
 
 IMPORTERS = {"registration": _import_registration, "weekly": _import_weekly}
@@ -333,12 +332,12 @@ def _read_columns(form: str, header: list[str]) -> tuple[str, dict[str, Question
     ts_header, cols, unknown = None, {}, []
     for h in header:
         n = norm_title(h)
-        if n == TIMESTAMP_HEADER:
+        if n == norm_title(TIMESTAMP_HEADER):
             ts_header = h
         elif n in by_title:
             cols[h] = by_title[n]
-        elif n and n not in IGNORED_HEADERS:
-            unknown.append(n)
+        elif n and n not in {norm_title(x) for x in IGNORED_HEADERS}:
+            unknown.append(" ".join(h.split()))
     if ts_header is None:
         raise IngestError(f"no {TIMESTAMP_HEADER!r} column: is this a Google Forms response export?")
     if unknown:
