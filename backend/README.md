@@ -8,8 +8,16 @@ reports, pruning events, and disease risk from the `risk_engine`.
 ```bash
 cd ~/Desktop/Farming/KrishiMitra-AI
 python3 -m venv .venv
-.venv/bin/pip install -r backend/requirements.txt       # also installs risk_engine (editable)
+.venv/bin/pip install --no-cache-dir -r backend/requirements.txt   # also installs risk_engine (editable)
+
+mkdir -p backend/.pgdata                                   # DB files live here (git-ignored)
 docker compose -f backend/docker-compose.yml up -d --wait  # Postgres 16 on 127.0.0.1:5433
+
+echo "JWT_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" >> backend/.env
+
+cd backend
+../.venv/bin/python -m app.migrate
+../.venv/bin/python -m app.users create <your-name> --role admin   # asks for a password
 ```
 
 ## Run
@@ -20,8 +28,40 @@ cd ~/Desktop/Farming/KrishiMitra-AI/backend
 ../.venv/bin/uvicorn app.main:create_app --factory --reload
 ```
 
-Open **http://127.0.0.1:8000/docs** for interactive API docs. You can try
-every endpoint from there.
+- **http://127.0.0.1:8000/tester**: simple browser page. Log in, then go
+  through steps 1–6. Admins also get a **Users** panel.
+- **http://127.0.0.1:8000/docs**: Swagger. Click **Authorize** and enter
+  your username and password.
+
+## Login & roles
+
+| Role | Can |
+|---|---|
+| `viewer` | read everything |
+| `staff` | read + create/update/delete farm data |
+| `admin` | everything, plus manage users (`/auth/users`) and run the alert job |
+
+- **Open endpoints** (no login): `/health`, `/auth/token`, `/tester`,
+  `/docs`. Everything else needs `Authorization: Bearer <token>`.
+- **Login:** `POST /auth/token` (form fields `username` and `password`)
+  returns a JWT valid for 8 h (`ACCESS_TOKEN_MINUTES`).
+- **Passwords** are stored as salted scrypt hashes and never logged. The
+  CLI asks at a hidden prompt, so passwords stay out of shell history.
+- **Immediate effect:** every request re-checks the user in the DB, so
+  disabling a user or changing their role works at once, even on tokens
+  already issued.
+- **No lockout:** an admin can't disable or demote themselves.
+- **User CLI:** `python -m app.users create|list|set-password|deactivate|activate`.
+- **Tester page** keeps the token in `sessionStorage`, so closing the tab
+  logs you out.
+- **Not yet:** login rate-limiting and farmer OTP login.
+
+## Removing everything from this machine
+
+`bash ../scripts/cleanup-laptop.sh` lists everything this project put on
+the machine: the Docker container and image, `.venv`, the pip cache,
+Claude Code data, the clasp login and the project folder. Add `--run` to
+delete them; it asks before each step.
 
 Tests (use a throwaway `krishimitra_test` DB in the same container):
 
@@ -33,6 +73,7 @@ Tests (use a throwaway `krishimitra_test` DB in the same container):
 
 | Area | Endpoints |
 |---|---|
+| Auth | `POST /auth/token` · `GET /auth/me` · `POST /auth/me/password` · `GET/POST /auth/users` · `PATCH /auth/users/{username}` (admin) |
 | Meta | `GET /health` · `GET /reference/districts` · `GET /reference/crops` |
 | Farmers | `POST/GET /farmers` (`?district=&q=`) · `GET/PATCH/DELETE /farmers/{id}` · `GET /farmers/by-mobile/{mobile}` · `GET /farmers/{id}/farms` |
 | Farms | `POST/GET /farms` (`?farmer_id=`) · `GET/PATCH/DELETE /farms/{id}` |
@@ -106,6 +147,7 @@ Schedule it daily, e.g. 06:00 IST, with `crontab -e`:
 
 ## Not yet
 
-- Auth (P2 roadmap item). Every endpoint is open, so run it on localhost only.
+- HTTPS + a real deployment. Until then, run it on localhost only
+  (tokens travel in plain HTTP).
 - WhatsApp sender (needs a Business account + approved template).
 - Forms → DB ingest (no survey responses exist yet).

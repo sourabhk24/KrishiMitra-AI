@@ -37,6 +37,21 @@ Backend rules:
 - API models are generated from reflected tables (`backend/app/schemas.py`).
   Don't hand-write per-column pydantic models; add a migration instead.
 - Column/field names must stay equal to the Google Forms `field` names.
+- Every new router must be mounted with `dependencies=[Depends(authorize)]`
+  (see `backend/app/main.py`). Only `/health`, `/auth/token`, `/tester` and
+  `/docs` are public. Admin-only actions use `require_admin`.
+- `backend/.env` (holds `JWT_SECRET`) must never be committed.
+
+## Machine footprint (office laptop, personal project)
+
+This runs on the user's OFFICE laptop and must stay fully removable:
+- Keep all data inside the project folder. The DB uses a bind mount at
+  `backend/.pgdata`, not a named Docker volume.
+- Install Python packages only into the project `.venv`, with
+  `pip install --no-cache-dir`. No global installs, no `sudo`, no system
+  services or cron jobs without asking.
+- If you add anything that lives outside the project folder, add its removal
+  to `scripts/cleanup-laptop.sh`.
 
 ## What exists today
 

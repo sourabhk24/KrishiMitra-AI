@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
 
+from app.auth import hash_password
 from app.config import settings
 from app.main import create_app
 from app.migrate import migrate
@@ -33,18 +34,46 @@ def test_db_url():
     return TEST_URL
 
 
+TEST_JWT_SECRET = "test-secret-" + "x" * 40
+ADMIN_USER, ADMIN_PASSWORD = "admin", "admin-password"
+
+
 @pytest.fixture(scope="session")
 def app(test_db_url):
-    return create_app(test_db_url.replace("postgresql://", "postgresql+psycopg://", 1))
+    return create_app(test_db_url.replace("postgresql://", "postgresql+psycopg://", 1), jwt_secret=TEST_JWT_SECRET)
+
+
+def login(client, username, password) -> dict:
+    r = client.post("/auth/token", data={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
 @pytest.fixture
-def client(app, test_db_url):
+def anon(app, test_db_url):
+    """Fresh DB (one admin user) + a client that is NOT logged in."""
     with psycopg.connect(test_db_url, autocommit=True) as conn:
-        conn.execute(f"TRUNCATE {DATA_TABLES} RESTART IDENTITY CASCADE")
+        conn.execute(f"TRUNCATE {DATA_TABLES}, users RESTART IDENTITY CASCADE")
         # KMF/KMP id sequences aren't column-owned, so RESTART IDENTITY skips them.
         conn.execute("ALTER SEQUENCE farmer_id_seq RESTART; ALTER SEQUENCE farm_id_seq RESTART")
+        conn.execute("INSERT INTO users (username, password_hash, role) VALUES (%s, %s, 'admin')",
+                     (ADMIN_USER, hash_password(ADMIN_PASSWORD)))
     return TestClient(app)
+
+
+@pytest.fixture
+def client(anon):
+    """Fresh DB + a client logged in as admin (most tests)."""
+    anon.headers.update(login(anon, ADMIN_USER, ADMIN_PASSWORD))
+    return anon
+
+
+def user_headers(client, role: str, username: str | None = None, password="password-123") -> dict:
+    """Create a user with `role` (via the admin client) and return that user's auth headers."""
+    username = username or f"{role}-user"
+    r = client.post("/auth/users", json={"username": username, "password": password, "role": role})
+    assert r.status_code == 201, r.text
+    return login(TestClient(client.app), username, password)
 
 
 # ------------------------------------------------------------ data helpers
