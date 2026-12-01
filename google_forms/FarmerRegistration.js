@@ -8,10 +8,7 @@
 
 function createFarmerRegistration() {
 
-    const form = createKrishiMitraForm(
-        "🌾 KrishiMitra AI | शेतकरी नोंदणी | Farmer Registration",
-        getStandardDescription()
-    );
+    const form = createKrishiMitraForm("registration");   // title + intro: PublicText.js
 
     buildForm(form, FARMER_QUESTIONS);
 

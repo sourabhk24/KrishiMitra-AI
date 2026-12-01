@@ -23,9 +23,9 @@
 const KRISHIMITRA_FORM_TITLE_PREFIX = "🌾 KrishiMitra AI |";
 
 const KRISHIMITRA_CLOSED_MESSAGE =
-`KrishiMitra AI सर्वेक्षण आता बंद झाले आहे. आपल्या सहभागाबद्दल धन्यवाद!
+`हे सर्वेक्षण आता बंद झाले आहे. आपल्या सहभागाबद्दल धन्यवाद!
 
-The KrishiMitra AI survey is now closed. Thank you for taking part!`;
+This survey is now closed. Thank you for taking part!`;
 
 
 /**
@@ -102,25 +102,28 @@ function listKrishiMitraForms() {
 
   Logger.log("Found %s KrishiMitra form(s).", forms.length);
 
-  const byTitle = {};
+  // Group by INTERNAL Drive name (stable); the farmer-facing title may differ.
+  const byName = {};
   forms.forEach(function (form) {
-    (byTitle[form.getTitle()] = byTitle[form.getTitle()] || []).push(form);
+    const name = getDriveName_(form);
+    (byName[name] = byName[name] || []).push(form);
   });
 
-  Object.keys(byTitle).sort().forEach(function (title) {
+  Object.keys(byName).sort().forEach(function (name) {
 
-    const copies = byTitle[title].sort(function (a, b) {
+    const copies = byName[name].sort(function (a, b) {
       return getCreatedDate_(b) - getCreatedDate_(a);
     });
 
     Logger.log("");
-    Logger.log("==== %s ====", title);
+    Logger.log("==== %s ====", name);
     if (copies.length > 1) {
       Logger.log("⚠ %s copies exist. Share ONLY the newest one.", copies.length);
     }
 
     copies.forEach(function (form, i) {
       Logger.log("%s", i === 0 ? "[NEWEST: share this one]" : "[older copy: do not share]");
+      Logger.log("   farmers see title   : %s", form.getTitle());
       Logger.log("   accepting responses : %s", form.isAcceptingResponses() ? "YES" : "NO (run reopenKrishiMitraForms)");
       Logger.log("   responses so far    : %s", form.getResponses().length);
       Logger.log("   created             : %s", getCreatedDate_(form));
