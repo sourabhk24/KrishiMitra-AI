@@ -1,0 +1,23 @@
+# Local development database.
+#   docker compose -f backend/docker-compose.yml up -d
+# Host port 5433 (5432 is often taken by a system Postgres).
+services:
+  db:
+    image: postgres:16
+    container_name: krishimitra-db
+    environment:
+      POSTGRES_USER: krishimitra
+      POSTGRES_PASSWORD: krishimitra   # dev only — never reuse in production
+      POSTGRES_DB: krishimitra
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - krishimitra-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krishimitra"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  krishimitra-pgdata:

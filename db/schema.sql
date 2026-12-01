@@ -7,9 +7,12 @@
 -- deliberately match each question's snake_case `field` value so
 -- form responses map straight onto columns.
 --
--- Phase note: this is an ARCHITECTURE artifact (research-first
--- phase). No server is provisioned yet. Apply it later against a
--- real Postgres instance once an ingest pipeline exists.
+-- This is the BASELINE migration ("000_baseline"). It is applied by
+-- the backend migration runner (`python -m app.migrate`), followed
+-- by db/migrations/NNN_*.sql in order. Never edit it after it has
+-- been applied to a real database — add a new numbered migration
+-- instead. The runner wraps each file in its own transaction, so no
+-- BEGIN/COMMIT here.
 --
 -- Conventions:
 --   * BOOLEAN columns  <- form "yesno" items. Ingest maps
@@ -24,8 +27,6 @@
 --     purpose while option wording is still being standardized
 --     (see db/README.md). Add CHECK/enum once options stabilize.
 -- ============================================================
-
-BEGIN;
 
 -- ------------------------------------------------------------
 -- Lookup tables (seed from google_forms/constants.js)
@@ -348,5 +349,3 @@ CREATE INDEX idx_weekly_date             ON weekly_observations (observation_dat
 CREATE INDEX idx_harvest_farmer          ON harvest_reports (farmer_id);
 CREATE INDEX idx_harvest_farm            ON harvest_reports (farm_id);
 CREATE INDEX idx_harvest_date            ON harvest_reports (harvest_date);
-
-COMMIT;
