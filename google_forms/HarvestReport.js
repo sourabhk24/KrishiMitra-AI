@@ -8,13 +8,7 @@
 
 function createHarvestReportForm() {
 
-    const form = createKrishiMitraForm(
-        "🌾 KrishiMitra AI | काढणी अहवाल | Harvest Report",
-        `हा फॉर्म प्रत्येक हंगामाच्या शेवटी भरावा.
-
-This form should be filled after harvesting each crop.
-The information will help improve AI recommendations and yield prediction.`
-    );
+    const form = createKrishiMitraForm("harvest");   // title + intro: PublicText.js
 
     buildForm(form, HARVEST_QUESTIONS);
 

@@ -2,28 +2,79 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current phase: P1 — sensor-free MVP
+## Current phase: P1 engine + P2 backend
 
 Survey collection (P0) is finished: the Google Forms are closed via
-`google_forms/CloseForms.js`. Current work is the P1 disease-risk rules engine
-in `risk_engine/` (weather API + trigger matrix + GDD, stdlib Python). Follow
-the phase order in `docs/Roadmap.md`. Do not jump ahead to writing
-Raspberry Pi/ESP32 firmware, TFLite model code, RAG pipeline code, backend
-(FastAPI/PostgreSQL) code, or Flutter app code unless explicitly asked.
+`google_forms/CloseForms.js`. Current work:
+- `risk_engine/`: P1 disease-risk rules engine (weather API + trigger
+  matrix + GDD, stdlib Python).
+- `backend/`: P2 core API (FastAPI + Postgres). The UI/frontend is
+  deliberately postponed. Don't build one unless asked.
 
-`risk_engine/` tests: `cd risk_engine && python3 -m unittest discover -s tests`.
+Follow the phase order in `docs/Roadmap.md`. Do not jump ahead to writing
+Raspberry Pi/ESP32 firmware, TFLite model code, RAG pipeline code, or
+Flutter app code unless explicitly asked.
+
 Disease thresholds live in `risk_engine/krishimitra_risk/data/trigger_matrix.json`
 and are unvalidated drafts until NRCG sign-off. Edit the data there, not the code.
 
-When asked to help with "the platform" broadly, check whether the request is
-about this survey/data phase or the future hardware/AI/app phase — they're
-very different scopes right now, and only the former is real code.
+## Commands (Python parts)
+
+```bash
+# risk engine: stdlib only
+cd risk_engine && python3 -m unittest discover -s tests
+
+# backend: needs .venv (pip install -r backend/requirements.txt) + Docker Postgres on :5433
+docker compose -f backend/docker-compose.yml up -d --wait
+cd backend && ../.venv/bin/python -m app.migrate
+../.venv/bin/uvicorn app.main:create_app --factory --reload   # /docs for API
+../.venv/bin/python -m pytest -q                               # uses krishimitra_test DB
+```
+
+Backend rules:
+- Schema changes go in a new `db/migrations/NNN_*.sql`. Never edit
+  `db/schema.sql` (the applied baseline) or an already-applied migration.
+- API models are generated from reflected tables (`backend/app/schemas.py`).
+  Don't hand-write per-column pydantic models; add a migration instead.
+- Column/field names must stay equal to the Google Forms `field` names.
+- Every new router must be mounted with `dependencies=[Depends(authorize)]`
+  (see `backend/app/main.py`). Only `/health`, `/auth/token`, `/tester` and
+  `/docs` are public. Admin-only actions use `require_admin`.
+- `backend/.env` (holds `JWT_SECRET`) must never be committed.
+
+## Working preferences (always follow)
+
+- **No AI attribution anywhere:** no "Generated with Claude Code" in PR
+  descriptions, no `Co-Authored-By: Claude` trailer in commit messages, and
+  nothing similar in docs or comments.
+- **Personal identity only:** this is a personal project. Commits must use
+  the personal email (`sourabh.kapse02@gmail.com`), never a work/office
+  email. Set it repo-locally (`git config user.email ...`) on a new machine
+  before the first commit, and check `git log --format=%ae` if unsure.
+- **Demo before pushing:** commit locally when asked, but only `git push`
+  after the user has seen the change working and says to push.
+- **Stacked PRs:** merge bottom-up with "Create a merge commit", and delete
+  the merged branch so GitHub retargets the next PR to `main`.
+
+## Machine footprint
+
+Keep the project self-contained and easy to remove:
+- Keep all data inside the project folder. The DB uses a bind mount at
+  `backend/.pgdata`, not a named Docker volume.
+- Install Python packages only into the project `.venv`, with
+  `pip install --no-cache-dir`. No global installs, no `sudo`, no system
+  services or cron jobs without asking.
+- If you add anything that lives outside the project folder, add its removal
+  to `scripts/cleanup-laptop.sh`.
 
 ## What exists today
 
-- `google_forms/` — the only implemented module. A Google Apps Script project
-  that dynamically generates farmer survey forms for Maharashtra grape farmers
-  (Nashik, Sangli, Pune districts).
+- `google_forms/`: a Google Apps Script project that generated the (now
+  closed) farmer survey forms for Maharashtra grape farmers (Nashik, Sangli,
+  Pune districts).
+- `risk_engine/`: P1 disease-risk engine (see its README).
+- `backend/`: P2 FastAPI + Postgres API (see its README).
+- `db/`: `schema.sql` baseline + numbered `migrations/`.
 - `appsscript.json` / `.clasp.json` — Apps Script project config, deployed and
   managed via `clasp`. Timezone is pinned to `Asia/Kolkata` for accurate
   survey timestamps.

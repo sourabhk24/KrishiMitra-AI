@@ -1,15 +1,21 @@
-# KrishiMitra AI — Database Schema (design only)
+# KrishiMitra AI — Database Schema
 
-This folder holds the **relational schema design** for the survey data.
-It is an architecture artifact for the current *research-first* phase —
-**no server is provisioned yet**. Apply `schema.sql` to a real Postgres
-instance only once an ingest pipeline (Google Forms → DB) exists.
+Relational schema for the survey data, served by the backend API
+([../backend/](../backend/README.md)). Apply it with the backend's migration
+runner (`python -m app.migrate`), not by hand.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `schema.sql` | PostgreSQL DDL for all survey tables, derived 1:1 from `google_forms/definitions/*.js`. |
+| `schema.sql` | Baseline migration (`000_baseline`): PostgreSQL DDL for all survey tables, derived 1:1 from `google_forms/definitions/*.js`. Do not edit once applied. |
+| `migrations/001_seed_reference.sql` | Full district + crop lookup lists, using the exact form option strings. |
+| `migrations/002_ids_and_prunings.sql` | DB-issued IDs (`KMF00001` farmers, `KMP00001` farms) + `prunings` table for the risk engine. |
+| `migrations/003_risk_assessments_and_alerts.sql` | `risk_assessments` (daily engine output per farm × day × disease) + `alerts` (notification events). |
+
+New schema changes go in a new `migrations/NNN_name.sql`; the runner
+applies each file once, in its own transaction, and records it in
+`schema_migrations`.
 
 ## Tables
 
@@ -96,8 +102,8 @@ required, options, title`. `db_column` mirrors `field`, so it is the
 literal mapping from each Form's response columns onto `db/schema.sql`.
 Regenerate it whenever the form definitions change.
 
-## Not done yet (deliberately, per phase)
+## Not done yet
 
-- No live database, migrations tool, ORM, or ingest/ETL code.
+- Forms → DB ingest/ETL (next backend step).
 - No CHECK/enum constraints on controlled-vocabulary columns.
-- Full district/crop seed lists (only pilot districts seeded).
+- `spray_diary`, `sensor_nodes`, `disease_detections` tables.
