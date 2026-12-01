@@ -42,9 +42,23 @@ Backend rules:
   `/docs` are public. Admin-only actions use `require_admin`.
 - `backend/.env` (holds `JWT_SECRET`) must never be committed.
 
-## Machine footprint (office laptop, personal project)
+## Working preferences (always follow)
 
-This runs on the user's OFFICE laptop and must stay fully removable:
+- **No AI attribution anywhere:** no "Generated with Claude Code" in PR
+  descriptions, no `Co-Authored-By: Claude` trailer in commit messages, and
+  nothing similar in docs or comments.
+- **Personal identity only:** this is a personal project. Commits must use
+  the personal email (`sourabh.kapse02@gmail.com`), never a work/office
+  email. Set it repo-locally (`git config user.email ...`) on a new machine
+  before the first commit, and check `git log --format=%ae` if unsure.
+- **Demo before pushing:** commit locally when asked, but only `git push`
+  after the user has seen the change working and says to push.
+- **Stacked PRs:** merge bottom-up with "Create a merge commit", and delete
+  the merged branch so GitHub retargets the next PR to `main`.
+
+## Machine footprint
+
+Keep the project self-contained and easy to remove:
 - Keep all data inside the project folder. The DB uses a bind mount at
   `backend/.pgdata`, not a named Docker volume.
 - Install Python packages only into the project `.venv`, with
