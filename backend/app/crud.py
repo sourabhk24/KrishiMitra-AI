@@ -7,13 +7,14 @@ real classes, not strings.
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import Table, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 
+from . import examples
 from .db import get_conn
 
 # ----------------------------------------------------------------- helpers
@@ -65,9 +66,12 @@ def add_item_routes(router: APIRouter, table: Table, models: tuple, *, key_type:
     """GET/PATCH/DELETE /{key} and POST / for one table."""
     Create, Update, Read = models
     noun = table.name
+    create_examples = examples.openapi(examples.CREATE, noun)
+    update_examples = examples.openapi(examples.UPDATE, noun)
 
     @router.post("", response_model=Read, status_code=status.HTTP_201_CREATED, summary=f"Create {noun} row")
-    def create_item(body: Create, conn: Connection = Depends(get_conn)):  # type: ignore[valid-type]
+    def create_item(body: Create = Body(openapi_examples=create_examples),  # type: ignore[valid-type]
+                    conn: Connection = Depends(get_conn)):
         return insert(conn, table, body)
 
     @router.get("/{key}", response_model=Read, summary=f"Get one {noun} row")
@@ -75,7 +79,8 @@ def add_item_routes(router: APIRouter, table: Table, models: tuple, *, key_type:
         return get_or_404(conn, table, key)
 
     @router.patch("/{key}", response_model=Read, summary=f"Update {noun} row (partial)")
-    def update_item(key: key_type, body: Update, conn: Connection = Depends(get_conn)):  # type: ignore[valid-type]
+    def update_item(key: key_type, body: Update = Body(openapi_examples=update_examples),  # type: ignore[valid-type]
+                    conn: Connection = Depends(get_conn)):
         return update(conn, table, key, body)
 
     @router.delete("/{key}", status_code=status.HTTP_204_NO_CONTENT, summary=f"Delete {noun} row")
