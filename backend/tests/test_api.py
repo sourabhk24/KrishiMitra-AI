@@ -12,9 +12,12 @@ from conftest import new_farm, new_farmer
 # ------------------------------------------------------------------ meta
 
 def test_health_reports_schema_version(client):
+    from app.config import settings
+    from app.migrate import migration_files
+    latest = migration_files(settings.db_dir)[-1][0]
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "schema_version": "002_ids_and_prunings"}
+    assert r.json() == {"status": "ok", "schema_version": latest}
 
 
 def test_reference_lists_use_form_values(client):

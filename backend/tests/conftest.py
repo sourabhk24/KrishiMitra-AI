@@ -17,7 +17,7 @@ ADMIN_URL = settings.psycopg_url
 TEST_DB = ADMIN_URL.rsplit("/", 1)[1] + "_test"
 TEST_URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + TEST_DB
 
-DATA_TABLES = "prunings, harvest_reports, weekly_observations, farms, farmers"
+DATA_TABLES = "alerts, risk_assessments, prunings, harvest_reports, weekly_observations, farms, farmers"
 
 
 @pytest.fixture(scope="session")
@@ -42,6 +42,8 @@ def app(test_db_url):
 def client(app, test_db_url):
     with psycopg.connect(test_db_url, autocommit=True) as conn:
         conn.execute(f"TRUNCATE {DATA_TABLES} RESTART IDENTITY CASCADE")
+        # KMF/KMP id sequences aren't column-owned, so RESTART IDENTITY skips them.
+        conn.execute("ALTER SEQUENCE farmer_id_seq RESTART; ALTER SEQUENCE farm_id_seq RESTART")
     return TestClient(app)
 
 

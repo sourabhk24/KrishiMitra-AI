@@ -40,6 +40,7 @@ Tests (use a throwaway `krishimitra_test` DB in the same container):
 | Harvest reports | `POST/GET /harvests` (same filters) · `GET/PATCH/DELETE /harvests/{id}` |
 | Prunings | `POST/GET /prunings` (`?farm_id=`) · `GET/PATCH/DELETE /prunings/{id}` |
 | Risk | `GET /farms/{id}/risk` · `GET /risk/forecast?district=nashik&pruning_date=…` |
+| Alerts | `POST /alerts/run` · `GET /alerts` (`?farm_id=&farmer_id=&status=`) · `GET /farms/{id}/assessments` (`?date_from=&level=`) |
 
 Lists are paginated with `?limit=` (default 50, max 500) and `?offset=`.
 
@@ -70,8 +71,41 @@ db/schema.sql + db/migrations/*.sql   ← single source of truth for columns
   its farmer's district), plus the most recent pruning on or before today.
   Weather comes live from Open-Meteo.
 
+## Daily alerts
+
+```bash
+../.venv/bin/python -m app.alerts          # or POST /alerts/run, or step 6 on /tester
+```
+
+For every farm, the job runs the risk engine on live weather. It stores
+every day × disease result in `risk_assessments` (re-runs overwrite, so
+forecasts stay fresh). When a disease is **high**, it creates an `alerts`
+row and sends it.
+
+- **One alert per farm × disease per 7 days**, so a week-long high
+  spell sends one message, not seven. Medium risk is stored but not sent.
+- **Only farmers with `consent = true`** are messaged. Others get a
+  `skipped` alert for the audit trail.
+- **Recipient:** `whatsapp_number`, falling back to `mobile_number`.
+- **No spray or dosage advice** in messages. The text says to inspect
+  the vines and consult an advisor (architecture-review gap #4).
+- **Sending:** currently `LogSender`, which writes messages to the log
+  and marks them `sent` with channel `log`. Real WhatsApp needs a
+  WhatsApp Business account and a Meta-approved message **template**
+  (businesses can't send free text first). Add a sender with the same
+  `channel` + `send()` interface in `app/alerts.py`.
+- **Resilience:** each farm runs in its own transaction. A farm with no
+  location, a weather outage or a failed send is recorded and skipped;
+  the rest of the run continues.
+
+Schedule it daily, e.g. 06:00 IST, with `crontab -e`:
+
+```
+0 6 * * *  cd ~/Desktop/Farming/KrishiMitra-AI/backend && ../.venv/bin/python -m app.alerts >> alerts.log 2>&1
+```
+
 ## Not yet
 
 - Auth (P2 roadmap item). Every endpoint is open, so run it on localhost only.
-- Forms → DB ingest of the collected Google Sheets responses.
-- Alerts table + scheduled risk runs + WhatsApp delivery.
+- WhatsApp sender (needs a Business account + approved template).
+- Forms → DB ingest (no survey responses exist yet).
