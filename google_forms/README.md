@@ -256,12 +256,19 @@ Click **Run**.
 `CloseForms.js` + `ShareForms.js` (run from the Apps Script editor after `clasp push`):
 
 ```
+applyPublicText()         // set the short, neutral farmer-facing title + intro (PublicText.js)
 listKrishiMitraForms()    // status, response counts, SHARE link + edit link of every form
 reopenKrishiMitraForms()  // start accepting responses
 printFarmerMessage()      // ready-to-send WhatsApp message with the 3 short links filled in
 printWeeklyReminder()     // short weekly nudge with the weekly-form link
 closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
 ```
+
+**Two names per form:** farmers see the public title from `PublicText.js`
+(e.g. "🍇 शेतकरी नोंदणी | Farmer Registration"). The Drive file keeps the
+internal name ("🌾 KrishiMitra AI | …"), which the scripts use to find the
+forms, so don't rename the Drive files. Consent questions are intentionally
+unchanged.
 
 Share only the `forms.gle` SHARE links, never the `/edit` links. If a form
 was created more than once, `listKrishiMitraForms()` marks the newest

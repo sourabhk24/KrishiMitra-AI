@@ -18,18 +18,11 @@
  * ============================================================
  */
 
-const SHARE_FORM_KINDS = {
-  registration: "Farmer Registration",
-  weekly: "Weekly Farm Observation",
-  harvest: "Harvest Report"
-};
-
-
-/** Newest form whose title contains `keyword`, or null. */
-function newestFormMatching_(forms, keyword) {
+/** Newest form of `kind` (matched by internal Drive name, see PublicText.js), or null. */
+function newestFormOfKind_(forms, kind) {
 
   const matches = forms.filter(function (f) {
-    return f.getTitle().indexOf(keyword) !== -1;
+    return formKind_(f) === kind;
   });
   if (matches.length === 0) return null;
 
@@ -47,17 +40,22 @@ function getShareLinks_() {
   const out = {};
   let ok = true;
 
-  Object.keys(SHARE_FORM_KINDS).forEach(function (kind) {
+  Object.keys(FORM_TEXT).forEach(function (kind) {
 
-    const form = newestFormMatching_(forms, SHARE_FORM_KINDS[kind]);
+    const form = newestFormOfKind_(forms, kind);
+    const label = FORM_TEXT[kind].title;
 
     if (!form) {
-      Logger.log("✘ No '%s' form found in your Drive.", SHARE_FORM_KINDS[kind]);
+      Logger.log("✘ No '%s' form found in your Drive.", label);
       ok = false;
       return;
     }
     if (!form.isAcceptingResponses()) {
-      Logger.log("✘ '%s' is NOT accepting responses. Run reopenKrishiMitraForms() first.", SHARE_FORM_KINDS[kind]);
+      Logger.log("✘ '%s' is NOT accepting responses. Run reopenKrishiMitraForms() first.", label);
+      ok = false;
+    }
+    if (form.getTitle() !== FORM_TEXT[kind].title) {
+      Logger.log("⚠ '%s' still shows its old title to farmers. Run applyPublicText() first.", label);
       ok = false;
     }
     out[kind] = { form: form, link: getShareLink_(form) };
