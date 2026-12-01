@@ -5,6 +5,7 @@ from sqlalchemy.engine import Connection
 
 from .. import crud
 from ..alerts import run_daily
+from ..auth import require_admin
 from ..db import Database, get_conn
 from ..schemas import build_models
 
@@ -15,7 +16,8 @@ def build(db: Database) -> APIRouter:
     AssessmentRead = build_models(ra, "RiskAssessment")[2]
     router = APIRouter(tags=["alerts"])
 
-    @router.post("/alerts/run", summary="Run the daily risk job now (all farms)",
+    @router.post("/alerts/run", summary="Run the daily risk job now (all farms, admin only)",
+                 dependencies=[Depends(require_admin)],
                  description="Normally scheduled daily. Fetches live weather for every farm, stores "
                              "assessments, creates alerts for HIGH risk and delivers pending ones.")
     def run_now(request: Request, days: int = Query(7, ge=1, le=16)):

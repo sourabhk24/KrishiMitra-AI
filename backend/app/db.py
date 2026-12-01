@@ -14,7 +14,7 @@ from sqlalchemy import MetaData, Table, create_engine
 from sqlalchemy.engine import Engine
 
 API_TABLES = ("farmers", "farms", "weekly_observations", "harvest_reports", "prunings",
-              "ref_districts", "ref_crops", "risk_assessments", "alerts")
+              "ref_districts", "ref_crops", "risk_assessments", "alerts", "users")
 
 
 @dataclass

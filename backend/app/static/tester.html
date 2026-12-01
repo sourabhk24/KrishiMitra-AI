@@ -41,14 +41,36 @@
   .badge { font-weight:700; padding:0 .35rem; border-radius:4px; }
   .badge.s2 { background:var(--okbg); color:var(--ok); } .badge.s4, .badge.s5 { background:var(--errbg); color:var(--err); }
   .sticky { position:sticky; top:1rem; }
+  .hidden { display:none !important; }
+  .overlay { position:fixed; inset:0; background:rgb(0 0 0 / .45); display:flex; align-items:center; justify-content:center; z-index:20; }
+  .login-card { width:min(380px, 92vw); display:flex; flex-direction:column; gap:.6rem; margin:0; }
+  .login-card input { width:100%; }
+  code { font-size:.78rem; background:var(--bg); padding:.1rem .3rem; border-radius:4px; }
+  #who-role.admin { background:var(--errbg); color:var(--err); } #who-role.staff { background:var(--medbg); color:var(--med); }
+  #who-role.viewer { background:var(--okbg); color:var(--ok); }
 </style>
 </head>
 <body>
 <header>
   <div><h1>🌾 KrishiMitra API tester</h1>
     <div class="muted small">Follow steps 1 → 5. IDs flow into the next step automatically. Every call appears in the log on the right.</div></div>
-  <div class="small"><span id="health" class="muted">checking…</span> · <a href="/docs">Swagger /docs</a></div>
+  <div class="small"><span id="health" class="muted">checking…</span> · <a href="/docs">Swagger /docs</a>
+    <span id="who" class="hidden"> · 👤 <b id="who-name"></b> <span id="who-role" class="lvl"></span>
+      <button onclick="logout()" style="margin-left:.4rem">Log out</button></span></div>
 </header>
+
+<!-- LOGIN -->
+<div id="login" class="overlay hidden">
+  <form class="card login-card" onsubmit="event.preventDefault(); doLogin()">
+    <h2>🔐 Log in / लॉग इन</h2>
+    <label>Username<input id="l-user" autocomplete="username" required></label>
+    <label>Password<input id="l-pass" type="password" autocomplete="current-password" required></label>
+    <button class="go" type="submit" style="margin-top:.4rem">Log in</button>
+    <div id="l-err" class="result err"></div>
+    <p class="muted small">No account yet? Create the first admin in a terminal:<br>
+      <code>cd backend && ../.venv/bin/python -m app.users create &lt;name&gt; --role admin</code></p>
+  </form>
+</div>
 
 <main>
 <div>
@@ -136,6 +158,20 @@
     <div id="r-alerts" class="result scroll"></div>
   </section>
 
+  <!-- USERS (admin only) -->
+  <section id="users-card" class="card hidden">
+    <h2>👥 Users <span class="muted small">(admin only)</span></h2>
+    <div class="row">
+      <label>Username<input id="u-name" placeholder="asha.k"></label>
+      <label>Full name<input id="u-full" placeholder="Asha K"></label>
+      <label>Password (min 8)<input id="u-pass" type="password" autocomplete="new-password"></label>
+      <label>Role<select id="u-role"><option value="viewer">viewer — read only</option>
+        <option value="staff" selected>staff — read + write</option><option value="admin">admin — everything</option></select></label>
+      <button class="go" onclick="createUser()">Create user</button>
+    </div>
+    <div id="r-users" class="result scroll"></div>
+  </section>
+
   <!-- BROWSE -->
   <section class="card">
     <h2>Browse data</h2>
@@ -160,9 +196,46 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
+// ---- auth (token lives in sessionStorage: gone when the tab closes)
+const TOKEN_KEY = "km_token";
+const token = () => sessionStorage.getItem(TOKEN_KEY);
+let ME = null;
+
+async function doLogin() {
+  $("l-err").textContent = "";
+  const form = new URLSearchParams({ username: $("l-user").value, password: $("l-pass").value });
+  try {
+    const res = await fetch("/auth/token", { method: "POST", body: form });
+    const data = await res.json();
+    logEntry("POST", "/auth/token", { username: $("l-user").value, password: "••••••" }, res.status,
+             res.ok ? { ...data, access_token: data.access_token.slice(0, 16) + "…" } : data);
+    if (!res.ok) throw new Error(explain(data, res.status));
+    sessionStorage.setItem(TOKEN_KEY, data.access_token);
+    $("l-pass").value = "";
+    await afterLogin();
+  } catch (e) { $("l-err").textContent = "✘ " + e.message; }
+}
+function logout() {
+  sessionStorage.removeItem(TOKEN_KEY); ME = null;
+  $("who").classList.add("hidden"); $("users-card").classList.add("hidden");
+  $("login").classList.remove("hidden"); $("l-user").focus();
+}
+async function afterLogin() {
+  ME = await call("GET", "/auth/me");
+  $("login").classList.add("hidden");
+  $("who").classList.remove("hidden");
+  $("who-name").textContent = ME.full_name || ME.username;
+  $("who-role").textContent = ME.role; $("who-role").className = "lvl " + ME.role;
+  $("users-card").classList.toggle("hidden", ME.role !== "admin");
+  const ds = await call("GET", "/reference/districts");
+  $("f-district").innerHTML = ds.map((d) => `<option ${d === "Nashik" ? "selected" : ""}>${esc(d)}</option>`).join("");
+  if (ME.role === "admin") listUsers();
+}
+
 // ---- API call + log
 async function call(method, path, body) {
   const opts = { method, headers: {} };
+  if (token()) opts.headers["Authorization"] = "Bearer " + token();
   if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
   let res, data;
   try {
@@ -170,6 +243,7 @@ async function call(method, path, body) {
     data = res.status === 204 ? null : await res.json().catch(() => null);
   } catch (e) { logEntry(method, path, body, 0, { error: e.message }); throw new Error("server not reachable"); }
   logEntry(method, path, body, res.status, data);
+  if (res.status === 401) { logout(); $("l-err").textContent = explain(data, 401); }
   if (!res.ok) throw new Error(explain(data, res.status));
   return data;
 }
@@ -276,6 +350,34 @@ async function listAlerts(append) {
     else { $("r-alerts").className = "result scroll"; $("r-alerts").innerHTML = html; }
   } catch (e) { show("r-alerts", false, "✘ " + esc(e.message)); }
 }
+async function listUsers() {
+  try {
+    const rows = await call("GET", "/auth/users");
+    $("r-users").className = "result scroll";
+    $("r-users").innerHTML = `<table><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead><tbody>${
+      rows.map((u) => `<tr><td>${esc(u.username)}</td><td>${esc(u.full_name)}</td><td>${esc(u.role)}</td>
+        <td>${u.is_active ? "active" : "<span class='err'>disabled</span>"}</td>
+        <td class="muted">${u.last_login_at ? esc(u.last_login_at.slice(0, 16).replace("T", " ")) : "—"}</td>
+        <td>${u.username === ME.username ? "<span class='muted small'>you</span>"
+          : `<button data-user="${esc(u.username)}" data-active="${u.is_active}">${u.is_active ? "Disable" : "Enable"}</button>`}</td></tr>`).join("")}
+      </tbody></table>`;
+    $("r-users").querySelectorAll("button[data-user]").forEach((b) => b.addEventListener("click", () =>
+      toggleUser(b.dataset.user, b.dataset.active !== "true")));
+  } catch (e) { show("r-users", false, "✘ " + esc(e.message)); }
+}
+async function createUser() {
+  try {
+    const u = await call("POST", "/auth/users", clean({ username: val("u-name"), full_name: val("u-full"),
+      password: $("u-pass").value, role: $("u-role").value }));
+    $("u-pass").value = ""; $("u-name").value = ""; $("u-full").value = "";
+    await listUsers();
+    $("r-users").insertAdjacentHTML("afterbegin", `<p class="ok">✔ Created <b>${esc(u.username)}</b> (${esc(u.role)})</p>`);
+  } catch (e) { show("r-users", false, "✘ " + esc(e.message)); }
+}
+async function toggleUser(username, active) {
+  try { await call("PATCH", `/auth/users/${encodeURIComponent(username)}`, { is_active: active }); await listUsers(); }
+  catch (e) { show("r-users", false, "✘ " + esc(e.message)); }
+}
 async function browse(path, cols) {
   try {
     const rows = await call("GET", `${path}?limit=100`);
@@ -295,9 +397,9 @@ async function browse(path, cols) {
   try {
     const h = await (await fetch("/health")).json();
     $("health").innerHTML = `<span class="ok">● API ok</span> · schema ${esc(h.schema_version)}`;
-    const ds = await (await fetch("/reference/districts")).json();
-    $("f-district").innerHTML = ds.map((d) => `<option ${d === "Nashik" ? "selected" : ""}>${esc(d)}</option>`).join("");
-  } catch { $("health").innerHTML = `<span class="err">● API not reachable</span>`; }
+  } catch { $("health").innerHTML = `<span class="err">● API not reachable</span>`; return; }
+  if (!token()) { logout(); return; }
+  try { await afterLogin(); } catch { /* 401 → call() already showed the login screen */ }
 })();
 </script>
 </body>
