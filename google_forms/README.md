@@ -259,7 +259,8 @@ Click **Run**.
 applyPublicText()         // set the short, neutral farmer-facing title + intro (PublicText.js)
 listKrishiMitraForms()    // status, response counts, SHARE link + edit link of every form
 reopenKrishiMitraForms()  // start accepting responses
-printFarmerMessage()      // ready-to-send WhatsApp message with the 3 short links filled in
+printFarmerMessage()      // ready-to-send WhatsApp message: Registration + Weekly links
+printHarvestMessage()     // harvest-form message (send after harvest season)
 printWeeklyReminder()     // short weekly nudge with the weekly-form link
 closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
 ```
