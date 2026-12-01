@@ -251,6 +251,20 @@ Click **Run**.
 
 ---
 
+# Closing the Survey
+
+`CloseForms.js` ends data collection without touching collected responses:
+
+```
+listKrishiMitraForms()    // dry run — lists matching forms + response counts
+closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
+reopenKrishiMitraForms()  // undo
+```
+
+Forms are matched by the `🌾 KrishiMitra AI |` title prefix in Drive.
+
+---
+
 # Naming Convention
 
 Question fields follow snake_case.

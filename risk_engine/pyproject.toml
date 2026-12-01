@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "krishimitra-risk"
+version = "0.1.0"
+description = "KrishiMitra AI P1: sensor-free grape disease-risk engine (weather API + trigger matrix + GDD)"
+requires-python = ">=3.10"
+dependencies = []  # stdlib only
+
+[tool.setuptools.packages.find]
+include = ["krishimitra_risk*"]
+
+[tool.setuptools.package-data]
+"krishimitra_risk.data" = ["*.json"]

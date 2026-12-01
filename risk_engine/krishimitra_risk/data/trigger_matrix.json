@@ -1,0 +1,153 @@
+{
+  "_meta": {
+    "version": "0.1.0",
+    "status": "DRAFT — thresholds are literature-based starting points, NOT yet validated with NRCG Pune. Every disease has validated=false until an agronomist signs off.",
+    "features": {
+      "tmin": "daily min air temp, °C",
+      "tmax": "daily max air temp, °C",
+      "tmean": "daily mean air temp (mean of hourly), °C",
+      "rh_mean": "daily mean relative humidity, %",
+      "rain_mm": "daily rainfall total, mm",
+      "wet_hours": "hours in the day with RH >= 90% or rain > 0 (leaf-wetness proxy; no wetness sensor yet)",
+      "warm_hours": "hours in the day with 21 <= T <= 30 °C (powdery-mildew favourable band)",
+      "hot_hours": "hours in the day with T >= 35 °C (suppresses powdery mildew)"
+    },
+    "criterion_forms": {
+      "aggregate": "{feature, agg: sum|mean|min|max, op, value} — aggregated over the level's window_days ending on the evaluated day",
+      "count_days": "{count_days: {feature, op, value}, op, value} — number of days in the window where the daily condition holds",
+      "ops": ">=, <=, >, <, between (value = [lo, hi], inclusive)"
+    },
+    "evaluation": "Levels are checked high → medium; first level whose criteria ALL hold wins, else low. If the current growth stage is not in susceptible_stages the level is lowered by one step."
+  },
+
+  "diseases": {
+    "downy_mildew": {
+      "name_en": "Downy Mildew",
+      "name_mr": "केवडा",
+      "pathogen": "Plasmopara viticola",
+      "susceptible_stages": ["budbreak", "vegetative", "flowering", "berry_development"],
+      "levels": {
+        "high": {
+          "window_days": 2,
+          "all": [
+            {"feature": "rain_mm", "agg": "sum", "op": ">=", "value": 10},
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [12, 30]},
+            {"feature": "wet_hours", "agg": "max", "op": ">=", "value": 6}
+          ]
+        },
+        "medium": {
+          "window_days": 3,
+          "all": [
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [15, 28]},
+            {"count_days": {"feature": "wet_hours", "op": ">=", "value": 4}, "op": ">=", "value": 2}
+          ]
+        }
+      },
+      "basis": "'3-10' primary-infection rule (≥10 mm rain, ≥10 °C, shoots growing) + leaf wetness for secondary cycles; optimum 18–25 °C.",
+      "validated": false
+    },
+
+    "powdery_mildew": {
+      "name_en": "Powdery Mildew",
+      "name_mr": "भुरी",
+      "pathogen": "Erysiphe necator",
+      "susceptible_stages": ["vegetative", "flowering", "berry_development", "ripening"],
+      "levels": {
+        "high": {
+          "window_days": 3,
+          "all": [
+            {"count_days": {"feature": "warm_hours", "op": ">=", "value": 6}, "op": ">=", "value": 3},
+            {"feature": "hot_hours", "agg": "max", "op": "<", "value": 3},
+            {"feature": "rain_mm", "agg": "sum", "op": "<", "value": 10}
+          ]
+        },
+        "medium": {
+          "window_days": 3,
+          "all": [
+            {"count_days": {"feature": "warm_hours", "op": ">=", "value": 6}, "op": ">=", "value": 2},
+            {"feature": "rh_mean", "agg": "mean", "op": ">=", "value": 40}
+          ]
+        }
+      },
+      "basis": "Gubler–Thomas index idea: ≥6 h/day at 21–30 °C for 3 consecutive days starts an epidemic; ≥35 °C and heavy rain suppress it. Dry, cloudy, mild weather favours it.",
+      "validated": false
+    },
+
+    "anthracnose": {
+      "name_en": "Anthracnose",
+      "name_mr": "करपा",
+      "pathogen": "Elsinoë ampelina",
+      "susceptible_stages": ["budbreak", "vegetative"],
+      "levels": {
+        "high": {
+          "window_days": 3,
+          "all": [
+            {"feature": "rain_mm", "agg": "sum", "op": ">=", "value": 10},
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [22, 30]},
+            {"feature": "rh_mean", "agg": "mean", "op": ">=", "value": 80}
+          ]
+        },
+        "medium": {
+          "window_days": 3,
+          "all": [
+            {"feature": "rain_mm", "agg": "sum", "op": ">=", "value": 2},
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [20, 32]}
+          ]
+        }
+      },
+      "basis": "Rain-splashed; favoured by warm (24–26 °C) wet weather on young tender shoots — a key risk after forward pruning if late-monsoon rain continues.",
+      "validated": false
+    },
+
+    "botrytis_bunch_rot": {
+      "name_en": "Botrytis Bunch Rot",
+      "name_mr": "घडकुज (बोट्रायटिस)",
+      "pathogen": "Botrytis cinerea",
+      "susceptible_stages": ["flowering", "ripening"],
+      "levels": {
+        "high": {
+          "window_days": 2,
+          "all": [
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [15, 25]},
+            {"feature": "wet_hours", "agg": "sum", "op": ">=", "value": 15}
+          ]
+        },
+        "medium": {
+          "window_days": 2,
+          "all": [
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [12, 28]},
+            {"feature": "wet_hours", "agg": "sum", "op": ">=", "value": 8}
+          ]
+        }
+      },
+      "basis": "Broome-type wetness × temperature model: long wet periods at 15–25 °C; flowering and ripening bunches most at risk.",
+      "validated": false
+    },
+
+    "bacterial_leaf_spot": {
+      "name_en": "Bacterial Leaf Spot",
+      "name_mr": "जिवाणूजन्य ठिपके",
+      "pathogen": "Xanthomonas campestris pv. viticola",
+      "susceptible_stages": ["vegetative", "flowering", "berry_development"],
+      "levels": {
+        "high": {
+          "window_days": 3,
+          "all": [
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [25, 32]},
+            {"feature": "rh_mean", "agg": "mean", "op": ">=", "value": 80},
+            {"feature": "rain_mm", "agg": "sum", "op": ">=", "value": 5}
+          ]
+        },
+        "medium": {
+          "window_days": 3,
+          "all": [
+            {"feature": "tmean", "agg": "mean", "op": "between", "value": [24, 34]},
+            {"feature": "rh_mean", "agg": "mean", "op": ">=", "value": 70}
+          ]
+        }
+      },
+      "basis": "Warm, humid, rainy conditions with wind-driven rain; one of the NGLD dataset classes, relevant for Nashik.",
+      "validated": false
+    }
+  }
+}

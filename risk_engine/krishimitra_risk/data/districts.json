@@ -1,0 +1,9 @@
+{
+  "_meta": "Representative grape-belt coordinates per location. Replace with farm GPS (farms.latitude/longitude) once ingest exists.",
+  "nashik": {"name": "Nashik", "lat": 20.0059, "lon": 73.7897},
+  "niphad": {"name": "Niphad (Nashik)", "lat": 20.0800, "lon": 74.1100},
+  "sangli": {"name": "Sangli", "lat": 16.8524, "lon": 74.5815},
+  "tasgaon": {"name": "Tasgaon (Sangli)", "lat": 17.0346, "lon": 74.6013},
+  "pune": {"name": "Pune", "lat": 18.5204, "lon": 73.8567},
+  "baramati": {"name": "Baramati (Pune)", "lat": 18.1514, "lon": 74.5777}
+}

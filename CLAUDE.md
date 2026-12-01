@@ -2,15 +2,18 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current phase: research-first
+## Current phase: P1 — sensor-free MVP
 
-This project is intentionally NOT in implementation mode yet for the full
-IoT + AI + Flutter vision described in `README.md`. Current work is limited to
-data collection tooling and architecture planning. Do not jump ahead to writing
+Survey collection (P0) is finished: the Google Forms are closed via
+`google_forms/CloseForms.js`. Current work is the P1 disease-risk rules engine
+in `risk_engine/` (weather API + trigger matrix + GDD, stdlib Python). Follow
+the phase order in `docs/Roadmap.md`. Do not jump ahead to writing
 Raspberry Pi/ESP32 firmware, TFLite model code, RAG pipeline code, backend
-(FastAPI/PostgreSQL) code, or Flutter app code unless explicitly asked — none
-of that exists in the repo yet, and the priority right now is finishing the
-Google Forms data-collection groundwork.
+(FastAPI/PostgreSQL) code, or Flutter app code unless explicitly asked.
+
+`risk_engine/` tests: `cd risk_engine && python3 -m unittest discover -s tests`.
+Disease thresholds live in `risk_engine/krishimitra_risk/data/trigger_matrix.json`
+and are unvalidated drafts until NRCG sign-off. Edit the data there, not the code.
 
 When asked to help with "the platform" broadly, check whether the request is
 about this survey/data phase or the future hardware/AI/app phase — they're
