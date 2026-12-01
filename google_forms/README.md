@@ -263,14 +263,38 @@ printFarmerMessage()      // ready-to-send WhatsApp message: Registration + Week
 printHarvestMessage()     // harvest-form message (send after harvest season)
 printWeeklyReminder()     // short weekly nudge with the weekly-form link
 closeKrishiMitraForms()   // stop accepting responses (bilingual closed message)
-addWeeklyMobileQuestion() // one-off: add the registration-mobile question to the live Weekly form
+checkLiveForms()          // read-only: does each live form match definitions/*?
+replaceWeeklyForm()       // rebuild Weekly from its definition, close the old copy
+replaceRegistrationForm() // rebuild Registration from its definition, close the old copy
 ```
 
-**Weekly mobile number:** the backend import matches weekly responses to
-farmers by `mobile_number`, because farmers can't know their Farmer ID.
-`WeeklyMobileQuestion.js` adds that question (same check as Registration)
-right after "Farmer Name" in the newest Weekly form. It is safe to re-run.
-Responses are imported with `python -m app.ingest` (see `backend/README.md`).
+**Live forms must match `definitions/`.** The backend import
+(`python -m app.ingest`, see `backend/README.md`) matches CSV columns to the
+definitions by question title, so a live form built from older code can't
+be imported. `checkLiveForms()` lists any differences. In Dec 2026 it showed
+that the live Weekly and Harvest forms were still the old hard-coded
+versions; Registration matched.
+
+**Weekly form (Dec 2026):** a short core form, about 18 questions:
+registration mobile number (the join key; farmers can't know their Farmer
+ID), last pruning date and type (copied into the backend's `prunings` for
+the risk engine), grape growth stage, diseases and pests seen, sprays,
+rain, irrigation and consent.
+
+**Registration form (Dec 2026): short, grapes only.** 14 questions:
+name, mobile, WhatsApp (if different), village, taluka, district, vineyard
+location, vineyard area, main grape variety (`GRAPE_VARIETIES` in
+`constants.js`), irrigation, soil type, main problem, preferred language
+and consent. The location help text asks for the "lat, long" numbers from
+a long-press in Google Maps, because short `maps.app.goo.gl` share links
+carry no coordinates. The longer research questions were dropped; their
+database columns stay, empty, and `main_crop` defaults to grapes.
+
+**Replacing a live form** (`ReplaceForms.js`): `replaceWeeklyForm()` /
+`replaceRegistrationForm()` build a new form from the definition and close
+the old one with a message pointing to the new link. They refuse to run if
+an old copy has responses, and do nothing if the newest copy already
+matches. Then run `printFarmerMessage()` and send the new message.
 
 **Two names per form:** farmers see the public title from `PublicText.js`
 (e.g. "🍇 शेतकरी नोंदणी | Farmer Registration"). The Drive file keeps the

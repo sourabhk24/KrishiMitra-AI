@@ -133,11 +133,14 @@ linked Sheet. Upload the **whole** export every time. The same import is
   `google_forms/definitions/*.js`. If the form gains a question that isn't
   in the definitions, the whole file is refused with the unknown titles.
 - **Matching weekly rows:** by `mobile_number` (the Weekly form's
-  registration-mobile question). Rows without it fall back to the typed
-  Farmer ID when that is a mobile number or a `KMF` id. The farm is the
-  typed `KMP` id if it belongs to that farmer, else the farmer's only farm.
-  With several farms and no valid id, the row is imported without a farm
+  registration-mobile question), and to the farmer's farm when they have
+  exactly one. With several farms the row is imported without a farm
   (shown as a warning).
+- **Pruning:** the Weekly form's last pruning date and type are also
+  stored in `prunings` (once per farm × date), which the risk engine reads.
+  A pruning date after the submission date is skipped with a warning.
+- **Columns** are matched ignoring spaces and line breaks, because Forms
+  may store the title's line break as a space or drop it.
 - **No duplicates:** each response's id is a hash of form + timestamp +
   mobile, so importing the same or a newer export skips what is already in.
 - **Held back:** a response with no matching farmer, a bad value or a
@@ -163,10 +166,10 @@ DATABASE_URL=postgresql+psycopg://krishimitra:krishimitra@127.0.0.1:5433/krishim
   your users so the same login works.
 - **`create`** writes Google-Forms-shaped CSVs to `backend/.demo/`
   (git-ignored) and imports them with `app.ingest`: 24 farmers in
-  Nashik/Sangli/Pune, weekly responses since 1 Oct, back + forward
-  prunings. It plants the usual mistakes (a second registration, an
-  unregistered mobile, a mobile typed into the Farmer ID box). The same
-  seed always gives the same data.
+  Nashik/Sangli/Pune, weekly responses since 1 Oct (which report the
+  last pruning), and each farm's back + forward pruning. It plants the
+  usual mistakes (a second registration, a weekly response from an
+  unregistered mobile). The same seed always gives the same data.
 - **Fake numbers:** demo farmers use `99999 00001`, `99999 00002`, …
 - **`replay`** runs the daily alert job for every day from the first
   forward pruning up to the latest archived weather. It uses the

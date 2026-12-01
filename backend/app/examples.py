@@ -25,10 +25,10 @@ CREATE = {
         "farm_id": "KMP00001",
         "observation_date": "2026-12-01",
         "district": "Nashik",
-        "crop_stage": "Flowering",
+        "crop_stage": "फुलोरा (Flowering)",
         "disease_found": True,
-        "disease_name": "Powdery mildew",
-        "disease_severity": "Medium",
+        "disease_name": "भुरी (Powdery Mildew)",
+        "disease_severity": "मध्यम (Medium)",
         "weekly_consent": True,
     },
     "harvest_reports": {
@@ -49,7 +49,7 @@ CREATE = {
 UPDATE = {
     "farmers": {"village": "Pimpalgaon Baswant", "smartphone": True},
     "farms": {"latitude": 20.08, "longitude": 74.11},
-    "weekly_observations": {"disease_severity": "High"},
+    "weekly_observations": {"disease_severity": "जास्त (High)"},
     "harvest_reports": {"crop_sold": True},
     "prunings": {"notes": "Hydrogen cyanamide applied"},
 }

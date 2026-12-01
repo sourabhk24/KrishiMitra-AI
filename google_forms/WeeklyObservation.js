@@ -14,4 +14,6 @@ function createWeeklyObservationForm() {
 
     printFormLinks(form);
 
+    return form;
+
 }

@@ -1,12 +1,11 @@
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import select
 
 from krishimitra_risk.weather import DayWeather
 
 from app.demo import ArchiveWeather, MOBILE_PREFIX, demo_url, generate, replay
-from app.ingest import ingest_csv
+from app.ingest import ingest_csv, load_questions
 from test_alerts import POWDERY_HIGH, count
 
 
@@ -29,17 +28,17 @@ def test_generated_responses_go_through_the_real_import(app, client, tmp_path):
     assert (tmp_path / "registration.csv").exists() and (tmp_path / "weekly.csv").exists()
     assert reg.imported == 12 and ["duplicate registration" in x["reason"] for x in reg.rejected] == [True]
     assert wk.imported > 50 and ["import Registration first" in x["reason"] for x in wk.rejected] == [True]
-    assert prunings == 24
+    # weekly responses reported most prunings; generate() filled in the rest (2 per farm)
+    assert 0 < prunings < 24 and len(client.get("/prunings?limit=500").json()) == 24
 
     farmers = client.get("/farmers?limit=500").json()
     assert all(f["mobile_number"].startswith(MOBILE_PREFIX) for f in farmers)
     assert {f["district"] for f in farmers} == {"Nashik", "Sangli", "Pune"}
     farms = client.get("/farms?limit=500").json()
     assert sum(f["latitude"] is not None for f in farms) == 6        # Maps link or "lat, lon" pasted
-    # the row with no mobile and "+91 ..." typed as Farmer ID was matched by the fallback
-    obs = db.tables["weekly_observations"]
-    with db.engine.connect() as conn:
-        assert conn.execute(select(obs.c.farmer_id).where(obs.c.mobile_number.is_(None))).scalar() == "KMF00001"
+    observations = client.get("/observations?limit=500").json()
+    stages = next(q.options for q in load_questions("weekly") if q.field == "crop_stage")
+    assert all(o["farm_id"] and o["last_pruning_date"] and o["crop_stage"] in stages for o in observations)
 
     # importing the same export again adds nothing
     again = ingest_csv(db.engine, db.tables, "weekly", (tmp_path / "weekly.csv").read_text(encoding="utf-8"))

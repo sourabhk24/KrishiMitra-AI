@@ -402,3 +402,19 @@ function printFormLinks(form) {
   Logger.log("========================================");
 
 }
+
+
+/**
+ * ------------------------------------------------------------
+ * TITLE COMPARE KEY
+ * ------------------------------------------------------------
+ * All whitespace removed. The definitions put a line break between the
+ * Marathi and English parts; Forms may keep it, turn it into a space or
+ * drop it.
+ */
+
+function titleKey_(title) {
+
+  return String(title).replace(/\s+/g, "");
+
+}

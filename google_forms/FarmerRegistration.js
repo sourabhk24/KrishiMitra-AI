@@ -14,4 +14,6 @@ function createFarmerRegistration() {
 
     printFormLinks(form);
 
+    return form;
+
 }
