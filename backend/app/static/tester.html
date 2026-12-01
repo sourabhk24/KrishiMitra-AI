@@ -125,6 +125,17 @@
     <div id="r-risk" class="result"></div>
   </section>
 
+  <!-- 6 ALERTS -->
+  <section class="card">
+    <h2><span class="step">6</span>Alerts / इशारे</h2>
+    <div class="row">
+      <button class="go" onclick="runAlerts()">Run daily alert job now</button>
+      <button onclick="listAlerts()">Show alerts</button>
+      <span class="muted small">Assesses every farm. HIGH risk → one alert per disease per week. Messages are only logged for now (no WhatsApp yet).</span>
+    </div>
+    <div id="r-alerts" class="result scroll"></div>
+  </section>
+
   <!-- BROWSE -->
   <section class="card">
     <h2>Browse data</h2>
@@ -240,6 +251,30 @@ async function checkRisk() {
       <tbody>${rows}</tbody></table></div>
       <p class="muted small">Hover a level to see why. ${esc(r.note)}</p>`;
   } catch (e) { show("r-risk", false, "✘ " + esc(e.message)); }
+}
+async function runAlerts() {
+  $("r-alerts").className = "result muted"; $("r-alerts").textContent = "Running (fetching weather for every farm)…";
+  try {
+    const s = await call("POST", "/alerts/run");
+    const skipped = s.farms_skipped.map((x) => `<li>${esc(x.farm_id)}: ${esc(x.reason)}</li>`).join("");
+    show("r-alerts", true, `✔ ${s.farms_assessed} farm(s) assessed · ${s.alerts_created} new alert(s) · ${s.alerts_sent} sent
+      ${s.alerts_skipped ? ` · ${s.alerts_skipped} without consent` : ""}${s.alerts_failed ? ` · ${s.alerts_failed} failed` : ""}
+      ${skipped ? `<ul class="err small">Skipped: ${skipped}</ul>` : ""}`);
+    await listAlerts(true);
+  } catch (e) { show("r-alerts", false, "✘ " + esc(e.message)); }
+}
+async function listAlerts(append) {
+  try {
+    const rows = await call("GET", "/alerts?limit=20");
+    const html = rows.length
+      ? `<table><thead><tr><th>#</th><th>Farm</th><th>Disease</th><th>Level</th><th>From</th><th>Status</th><th>To</th></tr></thead><tbody>${
+          rows.map((a) => `<tr title="${esc(a.message)}"><td>${a.alert_id}</td><td>${esc(a.farm_id)}</td><td>${esc(a.disease)}</td>
+            <td><span class="lvl ${a.level}">${a.level}</span></td><td>${esc(a.risk_from)}</td><td>${esc(a.status)}</td><td>${esc(a.recipient)}</td></tr>`).join("")}
+        </tbody></table><p class="muted small">Hover a row to read the message.</p>`
+      : `<p class="muted">No alerts yet.</p>`;
+    if (append) $("r-alerts").insertAdjacentHTML("beforeend", html);
+    else { $("r-alerts").className = "result scroll"; $("r-alerts").innerHTML = html; }
+  } catch (e) { show("r-alerts", false, "✘ " + esc(e.message)); }
 }
 async function browse(path, cols) {
   try {

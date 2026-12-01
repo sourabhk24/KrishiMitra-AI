@@ -17,7 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from . import crud
 from .config import settings
 from .db import connect
-from .routers import farmers, farms, meta, records, risk
+from .routers import alerts, farmers, farms, meta, records, risk
 
 STATIC = Path(__file__).parent / "static"
 
@@ -45,6 +45,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     for r in records.build(db):
         app.include_router(r)
     app.include_router(risk.build(db))
+    app.include_router(alerts.build(db))
 
     @app.get("/tester", include_in_schema=False)
     def tester():

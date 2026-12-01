@@ -54,7 +54,11 @@ def delete(conn: Connection, table: Table, key: Any) -> None:
 
 
 def list_rows(conn: Connection, table: Table, *where, order_by=None, limit: int = 50, offset: int = 0) -> list[dict]:
-    stmt = select(table).where(*where).order_by(order_by if order_by is not None else pk_col(table))
+    if order_by is None:
+        order_by = tuple(table.primary_key.columns)
+    elif not isinstance(order_by, (tuple, list)):
+        order_by = (order_by,)
+    stmt = select(table).where(*where).order_by(*order_by)
     return [dict(r) for r in conn.execute(stmt.limit(limit).offset(offset)).mappings()]
 
 
