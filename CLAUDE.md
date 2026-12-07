@@ -38,8 +38,10 @@ Backend rules:
   Don't hand-write per-column pydantic models; add a migration instead.
 - Column/field names must stay equal to the Google Forms `field` names.
 - Every new router must be mounted with `dependencies=[Depends(authorize)]`
-  (see `backend/app/main.py`). Only `/health`, `/auth/token`, `/tester` and
-  `/docs` are public. Admin-only actions use `require_admin`.
+  (see `backend/app/main.py`). Only `/health`, `/auth/token`, `/tester`,
+  `/docs`, `/app` and `/farmer/login` are public. The farmer app API
+  (`/farmer/*`) uses `Depends(current_farmer)` instead (farmer PIN
+  sign-in). Admin-only actions use `require_admin`.
 - `backend/.env` (holds `JWT_SECRET`) must never be committed.
 
 ## Working preferences (always follow)
