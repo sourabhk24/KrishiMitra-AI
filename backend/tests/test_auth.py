@@ -135,3 +135,23 @@ def test_admin_resets_password(client):
     user_headers(client, "viewer", "forgot.user", "old-password")
     assert client.patch("/auth/users/forgot.user", json={"password": "reset-password"}).status_code == 200
     login(TestClient(client.app), "forgot.user", "reset-password")
+
+
+def test_staff_lockout_after_too_many_wrong_passwords(anon, client):
+    from app.auth import MAX_FAILED
+    for _ in range(MAX_FAILED):
+        r = anon.post("/auth/token", data={"username": ADMIN_USER, "password": "wrong-password"})
+    assert "too many" in r.json()["detail"]
+    r = anon.post("/auth/token", data={"username": ADMIN_USER, "password": ADMIN_PASSWORD})   # right one, still locked
+    assert r.status_code == 401 and "too many" in r.json()["detail"]
+    # an admin (still holding a token) setting a new password unlocks it
+    assert client.patch(f"/auth/users/{ADMIN_USER}", json={"password": "a-new-password"}).status_code == 200
+    assert anon.post("/auth/token", data={"username": ADMIN_USER, "password": "a-new-password"}).status_code == 200
+
+
+def test_database_url_from_hosts_gets_the_driver():
+    from app.config import Settings
+    neon = "postgresql://u:p@ep-x.aws.neon.tech/neondb?sslmode=require"
+    assert Settings(database_url=neon).database_url == "postgresql+psycopg://u:p@ep-x.aws.neon.tech/neondb?sslmode=require"
+    assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
+    assert Settings(database_url=neon).psycopg_url == neon

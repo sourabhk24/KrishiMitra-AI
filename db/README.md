@@ -17,6 +17,7 @@ runner (`python -m app.migrate`), not by hand.
 | `migrations/006_weekly_pruning.sql` | Short Weekly form: `weekly_observations.last_pruning_date` + `last_pruning_type`. |
 | `migrations/007_grapes_only.sql` | Grape-only Registration form: `farms.main_crop` defaults to grapes. |
 | `migrations/008_farmer_logins.sql` | Farmer app sign-in: hashed 6-digit PIN per farmer, failed-attempt lockout. |
+| `migrations/009_users_lockout.sql` | Staff login lockout: `users.failed_attempts`, `users.locked_until`. |
 
 New schema changes go in a new `migrations/NNN_name.sql`; the runner
 applies each file once, in its own transaction, and records it in

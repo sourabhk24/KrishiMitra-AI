@@ -261,11 +261,71 @@ don't work there.
 
 To try it on a phone on the same Wi-Fi, start the API with
 `--host 0.0.0.0` and open `http://<laptop-ip>:8000/app`. This is for
-testing only: real farmers need HTTPS (see below).
+testing only: for real farmers, use the HTTPS hosting below.
+
+## Hosting on Render + Neon (free)
+
+The API and farmer app run on Render's free plan (`render.yaml` in the
+repo root); the database is a free Neon Postgres. Both give HTTPS.
+
+**Limits of the free plans:** the Render service sleeps after ~15 minutes
+without visits and takes 30-60 s to wake. Neon's free database is small
+(~0.5 GB) and also sleeps when idle (wakes in about a second). Fine for a
+pilot. Check both sites for their current limits.
+
+### 1. Neon (database)
+
+1. Sign up at neon.tech (GitHub login is fine). Create a project:
+   Postgres 16, region **AWS Asia Pacific (Singapore)**.
+2. On the project dashboard, click **Connect**, turn **Connection pooling
+   off** (the app keeps its own connections; the pooled endpoint doesn't
+   suit them), and copy the connection string. It looks like
+   `postgresql://neondb_owner:...@ep-....ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
+   Keep it secret: it holds the database password.
+
+### 2. Render (API + farmer app)
+
+1. Sign up at render.com with GitHub and allow it to read the
+   `KrishiMitra-AI` repository.
+2. **New → Blueprint**, pick the repository. Render reads `render.yaml`
+   and asks for `DATABASE_URL`: paste the Neon connection string.
+   `JWT_SECRET` is generated for you.
+3. Deploy. The first build takes a few minutes; the start command runs
+   the migrations on Neon. The address is shown at the top, e.g.
+   `https://krishimitra-api.onrender.com` (the name may get a suffix).
+   Check `<address>/health`, then the farmer app at `<address>/app`.
+
+Every merge to `main` deploys again automatically.
+
+### 3. Admin user, data and daily work (from the laptop)
+
+Commands run on your laptop reach Neon when `DATABASE_URL` is set in the
+terminal (it overrides `backend/.env`). Use a separate terminal for this,
+so you always know which database you're changing:
+
+```bash
+cd ~/Desktop/Farming/KrishiMitra-AI/backend
+export DATABASE_URL='postgresql://...neon.tech/neondb?sslmode=require'   # this terminal → Neon
+
+../.venv/bin/python -m app.users create sourabh --role admin    # a strong password: it's public now
+../.venv/bin/python -m app.ingest registration ~/Downloads/registration.csv
+../.venv/bin/python -m app.ingest weekly ~/Downloads/weekly.csv
+../.venv/bin/python -m app.farmer_pins set KMF00001             # IDs on Neon start again from KMF00001
+
+../.venv/bin/python -m app.alerts      # daily: risk run (alerts stay pending)
+../.venv/bin/python -m app.outbox      # daily: send by hand, then `sent <ids>`
+```
+
+The laptop database isn't copied: import the Forms exports into Neon as
+above. Close that terminal (or `unset DATABASE_URL`) to go back to the
+laptop database.
+
+**Public now:** `/docs`, `/tester`, `/app` and the login endpoints are
+open to anyone with the address. Everything else needs a login; 5 wrong
+passwords (or PINs) lock that account for 15 minutes. Use strong staff
+passwords.
 
 ## Not yet
 
-- HTTPS + a real deployment. Until then, run it on localhost only
-  (tokens travel in plain HTTP).
 - WhatsApp sender (needs a Business account + approved template).
 - Linking a held-back response to a farmer by hand (fix the data, then re-import).

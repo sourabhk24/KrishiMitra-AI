@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +14,15 @@ class Settings(BaseSettings):
     # SQLAlchemy URL. Default matches backend/docker-compose.yml (dev only).
     database_url: str = "postgresql+psycopg://krishimitra:krishimitra@127.0.0.1:5433/krishimitra"
     db_dir: Path = REPO_ROOT / "db"
+
+    @field_validator("database_url")
+    @classmethod
+    def _sqlalchemy_driver(cls, url: str) -> str:
+        """Accept the plain URLs hosts give out (Neon: postgresql://...?sslmode=require)."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix):]
+        return url
 
     # Signs login tokens. Must be set (backend/.env). Generate one with:
     #   python3 -c "import secrets; print(secrets.token_urlsafe(48))"

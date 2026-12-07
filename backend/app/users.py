@@ -87,7 +87,8 @@ def main(argv=None) -> int:
         print(f"created {username} ({args.role})")
         return 0
 
-    values = {"set-password": lambda: {"password_hash": hash_password(_ask_password())},
+    values = {"set-password": lambda: {"password_hash": hash_password(_ask_password()),
+                                       "failed_attempts": 0, "locked_until": None},   # also unlocks
               "deactivate": lambda: {"is_active": False},
               "activate": lambda: {"is_active": True}}[args.cmd]()
     with engine.begin() as conn:
