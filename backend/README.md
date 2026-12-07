@@ -196,14 +196,33 @@ row and sends it.
 - **Recipient:** `whatsapp_number`, falling back to `mobile_number`.
 - **No spray or dosage advice** in messages. The text says to inspect
   the vines and consult an advisor (architecture-review gap #4).
-- **Sending:** currently `LogSender`, which writes messages to the log
-  and marks them `sent` with channel `log`. Real WhatsApp needs a
+- **Sending:** set by `ALERT_SENDER` in `backend/.env` (or `--sender`).
+  `log` (default) writes messages to the log and marks them `sent` with
+  channel `log`. `manual` leaves them `pending` so you send them by hand
+  (below). Real WhatsApp needs a
   WhatsApp Business account and a Meta-approved message **template**
   (businesses can't send free text first). Add a sender with the same
   `channel` + `send()` interface in `app/alerts.py`.
 - **Resilience:** each farm runs in its own transaction. A farm with no
   location, a weather outage or a failed send is recorded and skipped;
   the rest of the run continues.
+
+### Sending alerts by hand (`ALERT_SENDER=manual`)
+
+Until the WhatsApp Business API is set up, you read and send each alert
+yourself:
+
+```bash
+../.venv/bin/python -m app.alerts --sender manual     # or ALERT_SENDER=manual in .env
+../.venv/bin/python -m app.outbox                     # one message per farmer + a wa.me link
+../.venv/bin/python -m app.outbox --hold powdery_mildew   # leave a disease out for now
+../.venv/bin/python -m app.outbox sent 12 13          # after sending
+../.venv/bin/python -m app.outbox skip 14 --reason "checked: no disease on the farm"
+```
+
+The `wa.me` link opens WhatsApp (phone or WhatsApp Web) with the text
+filled in; you still press send. Alerts are marked `sent` with channel
+`manual` only when you run `sent`. Held alerts stay `pending`.
 
 Schedule it daily, e.g. 06:00 IST, with `crontab -e`:
 

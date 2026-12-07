@@ -40,7 +40,8 @@ ADMIN_USER, ADMIN_PASSWORD = "admin", "admin-password"
 
 @pytest.fixture(scope="session")
 def app(test_db_url):
-    return create_app(test_db_url.replace("postgresql://", "postgresql+psycopg://", 1), jwt_secret=TEST_JWT_SECRET)
+    return create_app(test_db_url.replace("postgresql://", "postgresql+psycopg://", 1), jwt_secret=TEST_JWT_SECRET,
+                      alert_sender="log")
 
 
 def login(client, username, password) -> dict:

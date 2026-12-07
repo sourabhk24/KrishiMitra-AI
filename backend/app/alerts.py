@@ -9,7 +9,9 @@ For every farm:
   3. if a disease is HIGH on any day in the forecast window, create ONE alert
      for it, unless the farm already got an alert for that disease within
      DEDUP_DAYS (so a week-long high spell = one message, not seven)
-Then every pending alert is delivered through the configured sender.
+Then every pending alert is delivered through the configured sender
+(ALERT_SENDER). With "manual" they stay pending and you send them by hand:
+see app/outbox.py.
 
 Alerts never contain spray/dosage advice (architecture-review gap #4).
 """
@@ -52,6 +54,25 @@ class LogSender:
         log.info("ALERT to %s:\n%s", recipient, message)
 
 
+class ManualSender:
+    """Sends nothing: alerts stay `pending` until you send them by hand
+    (`python -m app.outbox`), which marks them sent with channel `manual`."""
+    channel = "manual"
+
+    def send(self, recipient: str, message: str) -> None:
+        raise RuntimeError("manual alerts are sent from `python -m app.outbox`")
+
+
+SENDERS = {"log": LogSender, "manual": ManualSender}
+
+
+def make_sender(name: str):
+    try:
+        return SENDERS[name]()
+    except KeyError:
+        raise ValueError(f"unknown ALERT_SENDER {name!r}; use one of {sorted(SENDERS)}") from None
+
+
 # ----------------------------------------------------------------- message
 
 LEVEL_TEXT = {"high": ("जास्त धोका", "HIGH risk"), "medium": ("मध्यम धोका", "MEDIUM risk")}
@@ -59,10 +80,10 @@ LEVEL_TEXT = {"high": ("जास्त धोका", "HIGH risk"), "medium": (
 
 def build_message(farm: dict, risk: dict, risk_from: date) -> str:
     mr, en = LEVEL_TEXT[risk["level"]]
-    plot = farm.get("farm_name") or farm["farm_id"]
+    plot = f"{farm['farm_name']} ({farm['farm_id']})" if farm.get("farm_name") else farm["farm_id"]
     return (
         f"⚠️ KrishiMitra इशारा / Alert\n"
-        f"{plot} ({farm['farm_id']})\n"
+        f"{plot}\n"
         f"{risk['name_mr']} / {risk['name_en']}: {mr} / {en}\n"
         f"{risk_from.strftime('%d-%m-%Y')} पासून / from {risk_from.strftime('%d %b %Y')}\n\n"
         f"बागेतील पाने व घड तपासा. फवारणीपूर्वी कृषी तज्ज्ञांचा सल्ला घ्या.\n"
@@ -187,7 +208,8 @@ def run_daily(engine: Engine, tables: dict[str, Table], *, today: date | None = 
             summary.farms_skipped.append({"farm_id": farm["farm_id"], "reason": str(e)})
             log.warning("skipped %s: %s", farm["farm_id"], e)
 
-    deliver_pending(engine, tables, sender, summary)
+    if not isinstance(sender, ManualSender):
+        deliver_pending(engine, tables, sender, summary)
     return summary
 
 
@@ -197,15 +219,20 @@ def main(argv=None) -> int:
 
     p = argparse.ArgumentParser(prog="python -m app.alerts", description="Daily disease-risk run + alerts")
     p.add_argument("--days", type=int, default=7, help="forecast days to assess (1-16)")
+    p.add_argument("--sender", choices=sorted(SENDERS), default=settings.alert_sender,
+                   help="log: write to the log; manual: leave pending for `python -m app.outbox` "
+                        "(default: ALERT_SENDER, now %(default)s)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     db = connect(settings.database_url)
-    s = run_daily(db.engine, db.tables, days=args.days)
+    s = run_daily(db.engine, db.tables, days=args.days, sender=make_sender(args.sender))
     log.info("run %s: %d farm(s) assessed, %d skipped, %d assessment row(s), "
              "%d alert(s) created, %d sent, %d failed, %d without consent",
              s.run_date, s.farms_assessed, len(s.farms_skipped), s.assessments_saved,
              s.alerts_created, s.alerts_sent, s.alerts_failed, s.alerts_skipped)
+    if args.sender == "manual" and s.alerts_created:
+        log.info("send them by hand: python -m app.outbox")
     return 1 if s.alerts_failed else 0
 
 

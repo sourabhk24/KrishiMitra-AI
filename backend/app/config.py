@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     jwt_secret: str | None = None
     access_token_minutes: int = 8 * 60   # one working day
 
+    # How the daily job delivers alerts: "log" (write to the log, mark sent)
+    # or "manual" (leave pending; send by hand from `python -m app.outbox`).
+    alert_sender: str = "log"
+
     @property
     def psycopg_url(self) -> str:
         """Plain libpq URL for the migration runner (no SQLAlchemy driver suffix)."""
