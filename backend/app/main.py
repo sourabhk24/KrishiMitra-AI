@@ -18,7 +18,8 @@ from . import auth, crud
 from .auth import authorize
 from .config import settings
 from .db import connect
-from .routers import alerts, farmers, farms, ingest, meta, records, risk
+from .farmer_auth import current_farmer
+from .routers import alerts, farmer, farmers, farms, ingest, meta, records, risk
 
 STATIC = Path(__file__).parent / "static"
 
@@ -53,7 +54,7 @@ def create_app(database_url: str | None = None, jwt_secret: str | None = None,
     app.state.alert_sender = alert_sender or settings.alert_sender
     app.add_exception_handler(DBAPIError, crud.db_error_handler)
 
-    # Open: /health, /auth/token, /tester, /docs. Everything else needs a login;
+    # Open: /health, /auth/token, /tester, /docs, /app, /farmer/login. Everything else needs a login;
     # viewers are read-only (auth.authorize), user admin, alert runs and
     # Forms imports are admin-only.
     protected = [Depends(authorize)]
@@ -67,10 +68,21 @@ def create_app(database_url: str | None = None, jwt_secret: str | None = None,
     app.include_router(alerts.build(db), dependencies=protected)
     app.include_router(ingest.build(db), dependencies=protected)
 
+    # Farmer app: its own sign-in (mobile + PIN, app.farmer_auth). /farmer/login is
+    # public like /auth/token; the rest needs a farmer token, not a staff one.
+    farmer_login, farmer_api = farmer.build(db)
+    app.include_router(farmer_login)
+    app.include_router(farmer_api, dependencies=[Depends(current_farmer)])
+
     @app.get("/tester", include_in_schema=False)
     def tester():
         """Simple step-by-step page for manually testing the API."""
         return FileResponse(STATIC / "tester.html")
+
+    @app.get("/app", include_in_schema=False)
+    def farmer_app():
+        """The farmer app: a phone-sized page over /farmer/*."""
+        return FileResponse(STATIC / "farmer.html")
 
     @app.get("/", include_in_schema=False)
     def root():

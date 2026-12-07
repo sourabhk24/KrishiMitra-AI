@@ -82,6 +82,7 @@ Tests (use a throwaway `krishimitra_test` DB in the same container):
 | Prunings | `POST/GET /prunings` (`?farm_id=`) · `GET/PATCH/DELETE /prunings/{id}` |
 | Risk | `GET /farms/{id}/risk` · `GET /risk/forecast?district=nashik&pruning_date=…` |
 | Forms import | `POST /ingest/{registration\|weekly}` (CSV upload, admin, `?dry_run=`) · `GET /ingest/rejects` (`?form=`) |
+| Farmer app | `/app` (page) · `POST /farmer/login` · `GET /farmer/me` · `GET /farmer/farms/{id}/risk` · `GET /farmer/alerts` · `GET /farmer/weekly-form` · `GET\|POST /farmer/observations` · `POST /farmer/prunings` (farmer token) |
 | Alerts | `POST /alerts/run` · `GET /alerts` (`?farm_id=&farmer_id=&status=`) · `GET /farms/{id}/assessments` (`?date_from=&level=`) |
 
 Lists are paginated with `?limit=` (default 50, max 500) and `?offset=`.
@@ -229,6 +230,38 @@ Schedule it daily, e.g. 06:00 IST, with `crontab -e`:
 ```
 0 6 * * *  cd ~/Desktop/Farming/KrishiMitra-AI/backend && ../.venv/bin/python -m app.alerts >> alerts.log 2>&1
 ```
+
+## Farmer app (`/app`)
+
+A phone-sized web page for farmers, served by the API. No install: they
+open the link (and can add it to the home screen). Marathi + English.
+
+- **Risk:** this week's risk per disease for their vineyard, with the
+  growth stage from their last pruning.
+- **Alerts:** alerts already sent to them (`status = sent`; held or
+  pending ones don't show).
+- **Report:** the Weekly report. Questions come from
+  `google_forms/definitions/WeeklyQuestions.js` and answers are converted
+  like the Forms import, so rows look the same. Pruning and photo are
+  left out (pruning has its own screen; photos come later).
+- **Pruning:** record a pruning (feeds the risk engine).
+
+Sign-in is mobile number + a 6-digit PIN you give out (no SMS costs):
+
+```bash
+../.venv/bin/python -m app.farmer_pins set KMF00003     # prints a new PIN once
+../.venv/bin/python -m app.farmer_pins list
+../.venv/bin/python -m app.farmer_pins revoke KMF00003
+```
+
+PINs are stored hashed in `farmer_logins` (not exposed by `/farmers`). Five
+wrong PINs lock the sign-in for 15 minutes; `set` again unlocks it. A
+farmer token lasts 30 days and only works on `/farmer/*`; staff tokens
+don't work there.
+
+To try it on a phone on the same Wi-Fi, start the API with
+`--host 0.0.0.0` and open `http://<laptop-ip>:8000/app`. This is for
+testing only: real farmers need HTTPS (see below).
 
 ## Not yet
 
