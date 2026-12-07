@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.engine import Connection
 
 from .. import crud
-from ..alerts import run_daily
+from ..alerts import make_sender, run_daily
 from ..auth import require_admin
 from ..db import Database, get_conn
 from ..schemas import build_models
@@ -19,9 +19,11 @@ def build(db: Database) -> APIRouter:
     @router.post("/alerts/run", summary="Run the daily risk job now (all farms, admin only)",
                  dependencies=[Depends(require_admin)],
                  description="Normally scheduled daily. Fetches live weather for every farm, stores "
-                             "assessments, creates alerts for HIGH risk and delivers pending ones.")
+                             "assessments, creates alerts for HIGH risk and delivers pending ones "
+                             "(with ALERT_SENDER=manual they stay pending for `python -m app.outbox`).")
     def run_now(request: Request, days: int = Query(7, ge=1, le=16)):
-        return run_daily(request.app.state.db.engine, db.tables, days=days).to_dict()
+        return run_daily(request.app.state.db.engine, db.tables, days=days,
+                         sender=make_sender(request.app.state.alert_sender)).to_dict()
 
     @router.get("/alerts", response_model=list[AlertRead], summary="List alerts (newest first)")
     def list_alerts(farm_id: str | None = None, farmer_id: str | None = None, status: str | None = None,

@@ -37,7 +37,8 @@ Create the first admin with `python -m app.users create <name> --role admin`.
 """
 
 
-def create_app(database_url: str | None = None, jwt_secret: str | None = None) -> FastAPI:
+def create_app(database_url: str | None = None, jwt_secret: str | None = None,
+               alert_sender: str | None = None) -> FastAPI:
     jwt_secret = jwt_secret or settings.jwt_secret
     if not jwt_secret or len(jwt_secret) < 32:
         raise RuntimeError(
@@ -49,6 +50,7 @@ def create_app(database_url: str | None = None, jwt_secret: str | None = None) -
     app.state.db = db
     app.state.jwt_secret = jwt_secret
     app.state.token_minutes = settings.access_token_minutes
+    app.state.alert_sender = alert_sender or settings.alert_sender
     app.add_exception_handler(DBAPIError, crud.db_error_handler)
 
     # Open: /health, /auth/token, /tester, /docs. Everything else needs a login;
