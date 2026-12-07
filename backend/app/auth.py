@@ -26,6 +26,8 @@ from sqlalchemy import select
 ROLES = ("viewer", "staff", "admin")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 MIN_PASSWORD_LEN = 8
+MAX_FAILED = 5          # wrong passwords in a row before the account is locked
+LOCK_MINUTES = 15
 JWT_ALG = "HS256"
 
 # ----------------------------------------------------------------- passwords
@@ -177,15 +179,30 @@ def build(db) -> APIRouter:
 
     @router.post("/token", response_model=TokenOut, summary="Log in (username + password → access token)")
     def login(request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()]):
+        # Raise only after the block: the failed-attempt count must be committed.
+        error = None
         with db.engine.begin() as conn:
             row = conn.execute(select(users).where(users.c.username == form.username.strip().lower())
                                ).mappings().first()
+            now = datetime.now(timezone.utc)
             ok = verify_password(form.password, row["password_hash"] if row else _DUMMY_HASH)
-            if not (row and ok and row["is_active"]):
-                raise _unauthorized("wrong username or password")
-            conn.execute(users.update().where(users.c.user_id == row["user_id"])
-                         .values(last_login_at=datetime.now(timezone.utc)))
-            user = get_user(conn, row["username"])
+            if row and row["locked_until"] and row["locked_until"] > now:
+                error = "too many wrong passwords; try again later"
+            elif not (row and ok and row["is_active"]):
+                error = "wrong username or password"
+                if row and not ok:
+                    failed = row["failed_attempts"] + 1
+                    locked = now + timedelta(minutes=LOCK_MINUTES) if failed >= MAX_FAILED else None
+                    conn.execute(users.update().where(users.c.user_id == row["user_id"])
+                                 .values(failed_attempts=0 if locked else failed, locked_until=locked))
+                    if locked:
+                        error = "too many wrong passwords; try again later"
+            else:
+                conn.execute(users.update().where(users.c.user_id == row["user_id"])
+                             .values(last_login_at=now, failed_attempts=0, locked_until=None))
+                user = get_user(conn, row["username"])
+        if error:
+            raise _unauthorized(error)
         minutes = request.app.state.token_minutes
         return {"access_token": create_token(user, request.app.state.jwt_secret, minutes),
                 "expires_in": minutes * 60, "user": user}
@@ -225,8 +242,9 @@ def build(db) -> APIRouter:
         if username.lower() == admin["username"] and (values.get("is_active") is False
                                                       or values.get("role", "admin") != "admin"):
             raise HTTPException(400, "you cannot deactivate or demote your own account")
-        if "password" in values:
-            values["password_hash"] = hash_password(values.pop("password"))
+        if "password" in values:   # a new password also unlocks a locked account
+            values |= {"password_hash": hash_password(values.pop("password")),
+                       "failed_attempts": 0, "locked_until": None}
         with db.engine.begin() as conn:
             target = get_user(conn, username)
             if values:

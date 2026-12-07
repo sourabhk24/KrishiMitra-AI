@@ -1,0 +1,29 @@
+# Render blueprint: the KrishiMitra API + farmer app (/app) on Render's free
+# plan, with the database on Neon (free). Setup steps: backend/README.md,
+# "Hosting on Render + Neon".
+#
+# Free plan: the service sleeps after ~15 minutes without visits; the next
+# visit wakes it in 30-60 s. Migrations run on every start.
+
+services:
+  - type: web
+    name: krishimitra-api
+    runtime: python
+    plan: free
+    region: singapore              # closest Render region to Maharashtra; put Neon in Singapore too
+    branch: main
+    buildCommand: cd backend && pip install -r requirements.txt
+    startCommand: >-
+      cd backend && python -m app.migrate &&
+      uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT
+      --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.12             # same as the dev .venv
+      - key: DATABASE_URL          # Neon connection string, pasted in at setup
+        sync: false
+      - key: JWT_SECRET            # Render generates a random one
+        generateValue: true
+      - key: ALERT_SENDER          # alerts are sent by hand (python -m app.outbox)
+        value: manual
