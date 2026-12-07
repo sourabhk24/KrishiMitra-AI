@@ -84,6 +84,8 @@ def current_user(request: Request, token: Annotated[str | None, Depends(oauth2_s
         raise _unauthorized("session expired, please log in again")
     except jwt.InvalidTokenError:
         raise _unauthorized("invalid token")
+    if claims.get("kind") == "farmer":   # farmer app tokens only work on /farmer/*
+        raise _unauthorized("farmer sign-ins can't use the staff API")
 
     users = request.app.state.db.tables["users"]
     with request.app.state.db.engine.connect() as conn:

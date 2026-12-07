@@ -72,6 +72,7 @@ class Question:
     type: str
     title: str
     options: tuple[str, ...] = ()
+    required: bool = False
 
 
 _OBJECT = re.compile(r"\{([^{}]*)\}")
@@ -123,7 +124,8 @@ def load_questions(form: str, definitions_dir: Path = DEFINITIONS_DIR) -> list[Q
         elif ref := re.search(r"\boptions\s*:\s*(\w+)", body):
             constants = constants if constants is not None else load_constants(definitions_dir)
             options = constants[ref.group(1)]
-        questions.append(Question(name, qtype, title, options))
+        required = bool(re.search(r"\brequired\s*:\s*true\b", body))
+        questions.append(Question(name, qtype, title, options, required))
     return questions
 
 
